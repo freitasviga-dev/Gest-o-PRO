@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestão Financeira</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="theme-color" content="#0b0f14" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="ready">
+  <main class="auth-page">
+    <div class="auth-card">
+      <div id="landing" class="card" style="text-align:center">
+        <h1 class="text-2xl mb-2">Gestão Financeira <span class="text-primary">com IA</span></h1>
+        <p class="text-muted text-sm mb-4">
+          Controle suas dívidas, sua reserva de emergência, seus gastos do dia a dia,
+          suas empresas e seus cartões de crédito — tudo em um painel só, com um
+          agente de IA te ajudando a decidir o melhor caminho.
+        </p>
+        <div class="row" style="justify-content:center">
+          <a href="#" id="show-login" class="btn btn-primary">Entrar</a>
+          <a href="cadastro.html" class="btn btn-secondary">Criar conta</a>
+        </div>
+      </div>
+
+      <form id="login-form" class="card hidden">
+        <h1 class="text-xl mb-3">Entrar</h1>
+        <div class="mb-3">
+          <label class="label">E-mail</label>
+          <input type="email" id="email" required />
+        </div>
+        <div class="mb-3">
+          <label class="label">Senha</label>
+          <input type="password" id="password" required />
+        </div>
+        <p id="login-error" class="text-danger text-sm hidden"></p>
+        <button class="btn btn-primary" style="width:100%" type="submit">Entrar</button>
+        <p class="text-sm text-muted" style="text-align:center;margin-top:0.75rem">
+          Não tem conta? <a href="cadastro.html" class="text-primary">Criar conta</a>
+        </p>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { auth } from "./firebase-config.js";
+    import {
+      onAuthStateChanged,
+      signInWithEmailAndPassword,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) location.href = "dashboard.html";
+    });
+
+    const landing = document.getElementById("landing");
+    const loginForm = document.getElementById("login-form");
+    document.getElementById("show-login").addEventListener("click", (e) => {
+      e.preventDefault();
+      landing.classList.add("hidden");
+      loginForm.classList.remove("hidden");
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      const errorEl = document.getElementById("login-error");
+      errorEl.classList.add("hidden");
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        location.href = "dashboard.html";
+      } catch (err) {
+        errorEl.textContent = "E-mail ou senha inválidos.";
+        errorEl.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

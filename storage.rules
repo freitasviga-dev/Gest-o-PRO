@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Este app não usa Firebase Storage hoje (nenhum upload de arquivo).
+// Regra padrão: bloqueia tudo, por segurança.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
