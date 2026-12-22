@@ -1,0 +1,12 @@
+{
+  "name": "gestao-financeira-functions",
+  "description": "Cloud Functions: assistente de IA (Claude) e lembrete diário (FCM)",
+  "engines": { "node": "20" },
+  "main": "index.js",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.32.1",
+    "firebase-admin": "^13.0.1",
+    "firebase-functions": "^6.1.0"
+  },
+  "private": true
+}
