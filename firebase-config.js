@@ -19,7 +19,7 @@ export const firebaseConfig = {
 
 // Chave pública do Cloud Messaging (Project Settings > Cloud Messaging >
 // Web Push certificates > Generate key pair).
-export const VAPID_KEY = "COLE_AQUI_SUA_VAPID_KEY";
+export const VAPID_KEY = "BD2sF-hYQmyd9OTCRhVHzqpJUOlrvVJ24BzGrdsb4Rev0hbNDhRi1VrJKKNGfl-8SBXIkI-JAwPGg0V_mIlI5yw";
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
