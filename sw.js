@@ -11,12 +11,12 @@ importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "COLE_AQUI_SUA_API_KEY",
-  authDomain: "COLE_AQUI_SEU_PROJETO.firebaseapp.com",
-  projectId: "COLE_AQUI_SEU_PROJETO_ID",
-  storageBucket: "COLE_AQUI_SEU_PROJETO.appspot.com",
-  messagingSenderId: "COLE_AQUI_SEU_SENDER_ID",
-  appId: "COLE_AQUI_SEU_APP_ID",
+  apiKey: "AIzaSyDhPpOqhYfB0D3RkBbSSf9KvPG7KuqiaxA",
+  authDomain: "gestaopro-dd3fb.firebaseapp.com",
+  projectId: "gestaopro-dd3fb",
+  storageBucket: "gestaopro-dd3fb.firebasestorage.app",
+  messagingSenderId: "682964302876",
+  appId: "1:682964302876:web:5f6b752521021a8e37f3d9",
 });
 
 const messaging = firebase.messaging();
