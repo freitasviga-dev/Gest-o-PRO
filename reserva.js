@@ -50,6 +50,15 @@ requireAuth(async (user) => {
       : '<p class="text-sm text-muted">Nenhuma movimentação ainda.</p>';
   }
 
+  document.getElementById("btn-usar-fixas").addEventListener("click", async () => {
+    const snap = await getDocs(collection(db, "users", user.uid, "fixedExpenses"));
+    const total = snap.docs
+      .map((d) => d.data())
+      .filter((f) => f.active !== false)
+      .reduce((s, f) => s + Number(f.amount || 0), 0);
+    document.getElementById("gastos-fixos").value = total;
+  });
+
   document.getElementById("btn-calcular").addEventListener("click", async () => {
     const fixedExpenses = Number(document.getElementById("gastos-fixos").value || 0);
     const suggestion = suggestEmergencyFund({ monthlyFixedExpenses: fixedExpenses, currentAmount: current });

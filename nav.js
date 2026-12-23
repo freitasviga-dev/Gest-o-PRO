@@ -6,6 +6,7 @@ const links = [
   { href: "dashboard.html", label: "Painel", icon: "📊" },
   { href: "extrato.html", label: "Extrato", icon: "🧾" },
   { href: "dividas.html", label: "Dívidas", icon: "💳" },
+  { href: "despesas-fixas.html", label: "Despesas fixas", icon: "🏠" },
   { href: "reserva.html", label: "Reserva de emergência", icon: "🛟" },
   { href: "cartoes.html", label: "Cartões de crédito", icon: "🏦" },
   { href: "empresas.html", label: "Empresas", icon: "🏢" },

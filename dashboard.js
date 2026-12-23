@@ -31,12 +31,13 @@ requireAuth(async (user) => {
   async function loadAll() {
     const firstDay = firstDayOfMonthISO();
 
-    const [profileSnap, debtsSnap, expensesSnap, incomesSnap, efSnap] = await Promise.all([
+    const [profileSnap, debtsSnap, expensesSnap, incomesSnap, efSnap, fixedSnap] = await Promise.all([
       getDoc(doc(db, "users", user.uid)),
       getDocs(collection(db, "users", user.uid, "debts")),
       getDocs(query(collection(db, "users", user.uid, "expenses"), where("spentAt", ">=", firstDay))),
       getDocs(query(collection(db, "users", user.uid, "incomes"), where("receivedAt", ">=", firstDay))),
       getDoc(doc(db, "users", user.uid, "emergencyFund", "main")),
+      getDocs(collection(db, "users", user.uid, "fixedExpenses")),
     ]);
 
     const profile = profileSnap.data() || {};
@@ -47,9 +48,14 @@ requireAuth(async (user) => {
     const extraIncome = incomesSnap.docs.reduce((s, d) => s + Number(d.data().amount), 0);
     const ef = efSnap.data() || {};
 
-    const fixedThisMonth = debts
+    const fixedDebts = debts
       .filter((d) => d.type === "fixa")
       .reduce((s, d) => s + Number(d.installment_amount || 0), 0);
+    const fixedBills = fixedSnap.docs
+      .map((d) => d.data())
+      .filter((f) => f.active !== false)
+      .reduce((s, f) => s + Number(f.amount || 0), 0);
+    const fixedThisMonth = fixedDebts + fixedBills;
 
     const budget = calcDailyBudget({
       monthlyIncome: Number(profile.monthlyIncome || 0),
@@ -82,6 +88,7 @@ requireAuth(async (user) => {
 
     document.getElementById("resumo-dividas").textContent =
       `${debts.length} em aberto · ${formatBRL(debtRemaining)} restantes`;
+    document.getElementById("resumo-fixas").textContent = `${formatBRL(fixedBills)}/mês`;
     document.getElementById("resumo-reserva").textContent =
       `${formatBRL(efCurrent)} de ${formatBRL(efGoal)} (${efPct.toFixed(0)}%)`;
 

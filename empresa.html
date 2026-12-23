@@ -8,6 +8,15 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <meta name="theme-color" content="#0b0a09" />
   <link rel="stylesheet" href="style.css" />
+  <datalist id="categorias-custo">
+    <option value="Material"></option>
+    <option value="Fornecedor"></option>
+    <option value="Aluguel"></option>
+    <option value="Funcionário"></option>
+    <option value="Imposto"></option>
+    <option value="Manutenção"></option>
+    <option value="Outro"></option>
+  </datalist>
 </head>
 <body class="app">
   <div class="loading">Carregando...</div>
@@ -23,39 +32,55 @@
         <h1 class="text-2xl" id="empresa-nome">Empresa</h1>
       </div>
 
-      <div class="grid grid-4 mb-4">
-        <div class="card"><p class="label">Receitas (recentes)</p><p class="text-lg text-primary" id="emp-receita">R$ 0,00</p></div>
-        <div class="card"><p class="label">Saídas</p><p class="text-lg text-danger" id="emp-saidas">R$ 0,00</p></div>
-        <div class="card"><p class="label">Saldo</p><p class="text-lg" id="emp-saldo">R$ 0,00</p></div>
-        <div class="card">
-          <p class="label">Capital de giro</p>
-          <div class="row">
-            <input id="capital-giro" inputmode="decimal" style="flex:1" />
-            <button id="btn-salvar-capital" class="btn btn-secondary">✓</button>
-          </div>
+      <div class="grid grid-3 mb-4">
+        <div class="card"><p class="label">Bruto (receitas)</p><p class="text-lg text-primary" id="emp-bruto">R$ 0,00</p></div>
+        <div class="card"><p class="label">Custo (material, fornecedor, etc.)</p><p class="text-lg text-danger" id="emp-custo">R$ 0,00</p></div>
+        <div class="card"><p class="label">Líquido (bruto − custo)</p><p class="text-lg" id="emp-liquido">R$ 0,00</p></div>
+      </div>
+
+      <div class="card">
+        <p style="font-weight:500" class="mb-2">Resumo do caixa</p>
+        <div class="divider-list text-sm">
+          <div class="space-between"><span class="text-muted">Líquido</span><span id="res-liquido">R$ 0,00</span></div>
+          <div class="space-between"><span class="text-muted">(−) Salários</span><span id="res-salarios">R$ 0,00</span></div>
+          <div class="space-between"><span class="text-muted">(−) Retiradas de sócios</span><span id="res-retiradas">R$ 0,00</span></div>
+          <div class="space-between"><strong>Saldo final em caixa</strong><strong id="res-saldo">R$ 0,00</strong></div>
         </div>
       </div>
 
       <div class="card">
-        <p style="font-weight:500" class="mb-2">Sócios e participação</p>
-        <form id="form-socio" class="row mb-3">
-          <input id="socio-nome" placeholder="Nome do sócio" style="flex:1" />
-          <input id="socio-pct" placeholder="% part." inputmode="decimal" style="max-width:7rem" />
-          <button class="btn btn-primary" type="submit">Adicionar</button>
-        </form>
-        <div id="lista-socios" class="divider-list"></div>
+        <p class="label">Capital de giro</p>
+        <div class="row">
+          <input id="capital-giro" inputmode="decimal" style="flex:1" />
+          <button id="btn-salvar-capital" class="btn btn-secondary">Salvar</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label class="row mb-2" style="align-items:center;gap:0.5rem;cursor:pointer">
+          <input type="checkbox" id="chk-tem-socios" style="width:auto" />
+          <span style="font-weight:500">Esta empresa tem sócios</span>
+        </label>
+        <div id="area-socios" class="hidden">
+          <form id="form-socio" class="row mb-3">
+            <input id="socio-nome" placeholder="Nome do sócio" style="flex:1" />
+            <input id="socio-pct" placeholder="% part." inputmode="decimal" style="max-width:7rem" />
+            <button class="btn btn-primary" type="submit">Adicionar</button>
+          </form>
+          <div id="lista-socios" class="divider-list"></div>
+        </div>
       </div>
 
       <div class="card">
         <p style="font-weight:500" class="mb-2">Lançar serviço, receita, custo ou salário</p>
         <form id="form-lancamento" class="grid grid-2">
           <select id="l-tipo">
-            <option value="receita">Receita / serviço</option>
-            <option value="despesa">Despesa / custo</option>
+            <option value="receita">Receita / serviço (bruto)</option>
+            <option value="despesa">Custo (material, fornecedor, aluguel...)</option>
             <option value="salario">Salário</option>
             <option value="retirada_socio">Retirada de sócio</option>
           </select>
-          <input id="l-categoria" placeholder="Categoria (ex: peça, aluguel, fornecedor)" />
+          <input id="l-categoria" placeholder="Categoria (ex: Material, Aluguel)" list="categorias-custo" />
           <input id="l-descricao" placeholder="Descrição (ex: Troca de tela iPhone 12)" style="grid-column:1/-1" />
           <input id="l-valor" placeholder="Valor" inputmode="decimal" />
           <label class="text-sm text-muted" style="display:flex;align-items:center;gap:0.5rem">
@@ -74,8 +99,17 @@
         <p id="ia-resposta" class="text-sm hidden"></p>
       </div>
 
-      <p style="font-weight:500" class="mb-2">Últimos lançamentos</p>
-      <div id="lista-lancamentos"></div>
+      <div class="card">
+        <p style="font-weight:500" class="mb-2">Extrato individual da empresa</p>
+        <div class="filter-tabs">
+          <button class="filter-tab active" data-filter="tudo">Tudo</button>
+          <button class="filter-tab" data-filter="receita">Receita</button>
+          <button class="filter-tab" data-filter="despesa">Custo</button>
+          <button class="filter-tab" data-filter="salario">Salário</button>
+          <button class="filter-tab" data-filter="retirada_socio">Retirada</button>
+        </div>
+        <div id="lista-lancamentos"></div>
+      </div>
     </div>
   </div>
 

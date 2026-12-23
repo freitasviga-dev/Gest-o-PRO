@@ -17,6 +17,19 @@ import {
 
 const slug = new URLSearchParams(location.search).get("slug");
 
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+const TIPO_LABEL = {
+  receita: "Receita",
+  despesa: "Custo",
+  salario: "Salário",
+  retirada_socio: "Retirada",
+};
+
 requireAuth(async (user) => {
   if (!slug) {
     document.getElementById("nao-encontrada").classList.remove("hidden");
@@ -25,6 +38,7 @@ requireAuth(async (user) => {
 
   let company = null;
   let entries = [];
+  let filtro = "tudo";
 
   async function load() {
     const companiesSnap = await getDocs(
@@ -40,9 +54,13 @@ requireAuth(async (user) => {
     document.getElementById("empresa-nome").textContent = company.name;
     document.getElementById("capital-giro").value = company.workingCapital || 0;
 
+    const temSocios = !!company.hasPartners;
+    document.getElementById("chk-tem-socios").checked = temSocios;
+    document.getElementById("area-socios").classList.toggle("hidden", !temSocios);
+
     const base = collection(db, "users", user.uid, "companies", company.id, "entries");
     const [entriesSnap, partnersSnap] = await Promise.all([
-      getDocs(query(base, orderBy("entryDate", "desc"), limit(50))),
+      getDocs(query(base, orderBy("entryDate", "desc"), limit(200))),
       getDocs(collection(db, "users", user.uid, "companies", company.id, "partners")),
     ]);
     entries = entriesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -52,51 +70,83 @@ requireAuth(async (user) => {
   }
 
   function render(partners) {
-    const revenue = entries.filter((e) => e.type === "receita").reduce((s, e) => s + Number(e.amount), 0);
-    const expenses = entries.filter((e) => e.type !== "receita").reduce((s, e) => s + Number(e.amount), 0);
-    document.getElementById("emp-receita").textContent = formatBRL(revenue);
-    document.getElementById("emp-saidas").textContent = formatBRL(expenses);
-    document.getElementById("emp-saldo").textContent = formatBRL(revenue - expenses);
+    const bruto = entries.filter((e) => e.type === "receita").reduce((s, e) => s + Number(e.amount), 0);
+    const custo = entries.filter((e) => e.type === "despesa").reduce((s, e) => s + Number(e.amount), 0);
+    const salarios = entries.filter((e) => e.type === "salario").reduce((s, e) => s + Number(e.amount), 0);
+    const retiradas = entries.filter((e) => e.type === "retirada_socio").reduce((s, e) => s + Number(e.amount), 0);
+    const liquido = bruto - custo;
+    const saldoFinal = liquido - salarios - retiradas;
+
+    document.getElementById("emp-bruto").textContent = formatBRL(bruto);
+    document.getElementById("emp-custo").textContent = formatBRL(custo);
+    document.getElementById("emp-liquido").textContent = formatBRL(liquido);
+
+    document.getElementById("res-liquido").textContent = formatBRL(liquido);
+    document.getElementById("res-salarios").textContent = formatBRL(salarios);
+    document.getElementById("res-retiradas").textContent = formatBRL(retiradas);
+    document.getElementById("res-saldo").textContent = formatBRL(saldoFinal);
 
     document.getElementById("lista-socios").innerHTML = partners.length
       ? partners
           .map(
-            (p) => `<div class="space-between text-sm"><span>${p.name}</span><span class="text-muted">${Number(p.percentage).toFixed(1)}%</span></div>`
+            (p) => `<div class="space-between text-sm"><span>${escapeHtml(p.name)}</span><span class="text-muted">${Number(p.percentage).toFixed(1)}%</span></div>`
           )
           .join("")
       : '<p class="text-sm text-muted">Nenhum sócio cadastrado.</p>';
 
-    const list = document.getElementById("lista-lancamentos");
-    list.innerHTML = entries.length
-      ? entries
+    renderLista();
+  }
+
+  function renderLista() {
+    const filtrados = filtro === "tudo" ? entries : entries.filter((e) => e.type === filtro);
+    const container = document.getElementById("lista-lancamentos");
+
+    container.innerHTML = filtrados.length
+      ? filtrados
           .map(
             (e) => `
-      <div class="card space-between" data-id="${e.id}">
-        <div>
-          <p class="text-sm" style="font-weight:500">${e.description}</p>
-          <p class="text-xs text-muted">${e.entryDate} · ${e.category} · ${e.type}</p>
+      <div class="lancamento-item" data-id="${e.id}">
+        <div class="lancamento-info">
+          <span class="lancamento-desc">${escapeHtml(e.description || "(sem descrição)")}</span>
+          <span class="lancamento-meta">${e.entryDate} · ${escapeHtml(e.category || "geral")} · ${TIPO_LABEL[e.type] || e.type}</span>
         </div>
-        <div class="row" style="align-items:center">
-          <span class="${e.type === "receita" ? "text-primary" : "text-danger"}">${formatBRL(e.amount)}</span>
-          <button class="btn btn-danger btn-excluir-lanc" data-id="${e.id}" style="padding:0.25rem 0.5rem;font-size:0.75rem">x</button>
+        <div class="row" style="align-items:center;gap:0.5rem">
+          <span class="lancamento-valor ${e.type === "receita" ? "renda" : "gasto"}">${e.type === "receita" ? "+" : "-"} ${formatBRL(e.amount)}</span>
+          <button class="lancamento-del" title="Apagar" data-id="${e.id}">🗑️</button>
         </div>
       </div>`
           )
           .join("")
-      : '<p class="text-sm text-muted">Nenhum lançamento ainda.</p>';
+      : '<p class="text-sm text-muted">Nenhum lançamento nesse filtro.</p>';
 
-    list.querySelectorAll(".btn-excluir-lanc").forEach((btn) =>
+    container.querySelectorAll(".lancamento-del").forEach((btn) =>
       btn.addEventListener("click", async () => {
+        if (!confirm("Apagar este lançamento?")) return;
         await deleteDoc(doc(db, "users", user.uid, "companies", company.id, "entries", btn.dataset.id));
         await load();
       })
     );
   }
 
+  document.querySelectorAll(".filter-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".filter-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      filtro = tab.dataset.filter;
+      renderLista();
+    });
+  });
+
   document.getElementById("btn-salvar-capital").addEventListener("click", async () => {
     const value = Number(document.getElementById("capital-giro").value || 0);
     await updateDoc(doc(db, "users", user.uid, "companies", company.id), { workingCapital: value });
     await load();
+  });
+
+  document.getElementById("chk-tem-socios").addEventListener("change", async (e) => {
+    const checked = e.target.checked;
+    document.getElementById("area-socios").classList.toggle("hidden", !checked);
+    await updateDoc(doc(db, "users", user.uid, "companies", company.id), { hasPartners: checked });
   });
 
   document.getElementById("form-socio").addEventListener("submit", async (e) => {
@@ -154,7 +204,7 @@ requireAuth(async (user) => {
     try {
       const reply = await askAI(
         `empresa:${slug}`,
-        "Com base nas entradas e saídas recentes dessa empresa, no capital de giro e na divisão entre os sócios, me dê um diagnóstico rápido da saúde financeira e sugestões práticas para melhorar o caixa."
+        "Com base no bruto, custo, líquido, salários e retiradas de sócios recentes dessa empresa, e no capital de giro, me dê um diagnóstico rápido da saúde financeira e sugestões práticas para melhorar o caixa."
       );
       out.textContent = reply;
       out.classList.remove("hidden");
