@@ -2,34 +2,32 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Assistente de IA — Gestão Financeira</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Conselheiro — Gestão PRO</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="style.css" />
-  <style>
-    .chat-wrap { display:flex; flex-direction:column; height: calc(100vh - 7rem); }
-    @media (min-width: 768px) { .chat-wrap { height: calc(100vh - 4rem); } }
-    .chat-messages { flex:1; overflow-y:auto; padding-right: 0.25rem; }
-    .chat-form { display:flex; gap:0.5rem; padding-top:0.75rem; border-top:1px solid var(--border); margin-top:0.75rem; }
-    .suggestion { display:block; width:100%; text-align:left; cursor:pointer; }
-  </style>
 </head>
-<body class="app">
-  <div class="loading">Carregando...</div>
-  <div class="content chat-wrap" id="content">
-    <div class="mb-3">
-      <h1 class="text-2xl">Assistente de IA</h1>
-      <p class="text-muted text-sm">Pergunte qualquer coisa sobre sua vida financeira — a IA já sabe suas dívidas, gastos e reserva.</p>
-    </div>
-    <div class="chat-messages" id="mensagens"></div>
-    <form id="chat-form" class="chat-form">
-      <input id="chat-input" placeholder="Escreva sua pergunta..." style="flex:1" />
-      <button class="btn btn-primary" type="submit">Enviar</button>
-    </form>
-  </div>
+<body class="app" data-page="assistente">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
 
+  <main class="content" id="content">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow">Orientação para o seu dinheiro</span>
+        <h1 class="serif">Conselheiro</h1>
+        <p class="sub">Dicas automáticas, simuladores e, se ativar, o chat com inteligência artificial.</p>
+      </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px"></div></div>
+  </main>
+
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
   <script type="module" src="assistente.js"></script>
 </body>
 </html>

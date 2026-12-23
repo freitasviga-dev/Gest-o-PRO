@@ -2,78 +2,32 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Painel — Gestão Financeira</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Painel — Gestão PRO</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="app">
-  <div class="loading">Carregando...</div>
-  <div class="content" id="content">
-    <div class="mb-4">
-      <h1 class="text-2xl" id="saudacao">Olá 👋</h1>
-      <p class="text-muted text-sm">Aqui está o resumo da sua vida financeira hoje.</p>
-    </div>
+<body class="app" data-page="dashboard">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
 
-    <div class="card">
-      <p class="label">Quanto você pode gastar hoje</p>
-      <p class="text-3xl" id="orcamento-dia">R$ 0,00</p>
-      <p class="text-sm text-muted mb-0" id="orcamento-detalhe"></p>
-    </div>
-
-    <div class="grid grid-4 mb-4">
-      <div class="card"><p class="label">Renda do mês</p><p class="text-lg" id="renda-mes">R$ 0,00</p></div>
-      <div class="card"><p class="label">Gasto no mês</p><p class="text-lg" id="gasto-mes">R$ 0,00</p></div>
-      <div class="card"><p class="label">Dívidas em aberto</p><p class="text-lg" id="dividas-total">R$ 0,00</p></div>
-      <div class="card"><p class="label">Reserva de emergência</p><p class="text-lg" id="reserva-pct">0%</p></div>
-    </div>
-
-    <div class="card">
-      <p style="font-weight:500" class="mb-3">Anotar gasto ou renda de hoje</p>
-      <form id="quick-form" class="row">
-        <select id="quick-kind" style="max-width:8rem">
-          <option value="gasto">Gasto</option>
-          <option value="renda">Renda</option>
-        </select>
-        <input id="quick-desc" placeholder="Descrição (ex: almoço, uber, extra do mês)" style="flex:1;min-width:10rem" />
-        <input id="quick-amount" placeholder="Valor" inputmode="decimal" style="max-width:9rem" />
-        <button class="btn btn-primary" type="submit">Adicionar</button>
-      </form>
-    </div>
-
-    <div class="grid grid-3 mb-4">
-      <a href="dividas.html" class="card">
-        <p style="font-weight:500" class="mb-1">💳 Dívidas</p>
-        <p class="text-sm text-muted" id="resumo-dividas">0 em aberto</p>
-      </a>
-      <a href="despesas-fixas.html" class="card">
-        <p style="font-weight:500" class="mb-1">🏠 Despesas fixas</p>
-        <p class="text-sm text-muted" id="resumo-fixas">R$ 0,00/mês</p>
-      </a>
-      <a href="reserva.html" class="card">
-        <p style="font-weight:500" class="mb-1">🛟 Reserva de emergência</p>
-        <p class="text-sm text-muted" id="resumo-reserva">R$ 0,00 de R$ 0,00</p>
-      </a>
-    </div>
-
-    <div class="card">
-      <div class="space-between mb-2">
-        <p style="font-weight:500">🧾 Últimos lançamentos</p>
-        <a href="extrato.html" class="text-sm text-primary">Ver extrato completo →</a>
+  <main class="content" id="content">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow" id="d-date">&nbsp;</span>
+        <h1 class="serif" id="d-hello">Painel</h1>
+        <p class="sub" id="d-sub"></p>
       </div>
-      <div id="ultimos-lancamentos">
-        <p class="text-muted text-sm">Nenhum lançamento ainda.</p>
-      </div>
-    </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:230px;margin-bottom:18px"></div><div class="grid grid-4"><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div></div></div>
+  </main>
 
-    <div class="card">
-      <p style="font-weight:500" class="mb-2">Notificações</p>
-      <div id="notif-area"><button id="btn-notif" class="btn btn-secondary">🔔 Ativar lembrete diário</button></div>
-    </div>
-  </div>
-
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
   <script type="module" src="dashboard.js"></script>
 </body>
 </html>

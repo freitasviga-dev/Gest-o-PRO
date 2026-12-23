@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Agenda — Gestão PRO</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="app" data-page="agenda">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
+
+  <main class="content" id="content">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow">Calendário de contas</span>
+        <h1 class="serif">Agenda</h1>
+        <p class="sub">Veja de uma vez tudo que vence no mês e marque o que já foi pago.</p>
+      </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px"></div></div>
+  </main>
+
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
+  <script type="module" src="agenda.js"></script>
+</body>
+</html>

@@ -2,82 +2,126 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Gestão Financeira</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Gestão PRO — controle financeiro pessoal e de empresas</title>
+  <meta name="description" content="Orçamento diário, contas fixas, dívidas, cartões e empresas num só lugar." />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <meta name="theme-color" content="#0b0a09" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="auth.css" />
 </head>
-<body class="ready">
-  <main class="auth-page">
-    <div class="auth-card">
-      <div id="landing" class="card" style="text-align:center">
-        <h1 class="text-2xl mb-2">Gestão Financeira <span class="text-primary">com IA</span></h1>
-        <p class="text-muted text-sm mb-4">
-          Controle suas dívidas, sua reserva de emergência, seus gastos do dia a dia,
-          suas empresas e seus cartões de crédito — tudo em um painel só, com um
-          agente de IA te ajudando a decidir o melhor caminho.
-        </p>
-        <div class="row" style="justify-content:center">
-          <a href="#" id="show-login" class="btn btn-primary">Entrar</a>
-          <a href="cadastro.html" class="btn btn-secondary">Criar conta</a>
-        </div>
+<body class="auth">
+  <div id="splash" class="splash now"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
+
+  <!-- ===== palco 3D ===== -->
+  <section class="stage" aria-label="Apresentação">
+    <div class="stage-brand"><span class="brand-coin">R$</span><span class="brand-name">Gestão<small>PRO</small></span></div>
+
+    <div class="stage-copy">
+      <span class="eyebrow">Controle financeiro inteligente</span>
+      <h1 class="serif">Seu dinheiro,<br /><em class="foil">sob controle.</em></h1>
+      <p class="lead">Um orçamento diário que se ajusta sozinho, contas fixas, dívidas, cartões e suas empresas — tudo num só lugar, direto do seu bolso.</p>
+      <ul class="feat-list">
+        <li><span class="fi" data-icon="target"></span>Quanto você pode gastar hoje, calculado pra você</li>
+        <li><span class="fi" data-icon="calendar"></span>Avisa das contas antes de vencerem</li>
+        <li><span class="fi" data-icon="building"></span>Empresas separadas das contas pessoais</li>
+      </ul>
+    </div>
+
+    <div class="scene" id="scene" aria-hidden="true">
+      <div class="orbit o1"></div><div class="orbit o2"></div>
+      <div class="coin-hold"><div class="coin-shadow"></div><div class="coin" id="coin"></div></div>
+
+      <div class="glass g1"><div class="glass-in">
+        <span class="eyebrow">Hoje você pode gastar</span><b class="g-big">R$ 84,20</b>
+        <div class="g-bar"><i style="width:62%"></i></div><small>Ainda sobram R$ 52,10 do dia</small></div></div>
+
+      <div class="glass g2"><div class="glass-in"><div class="g-row">
+        <div class="g-ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#5ccb9a" stroke-width="5" stroke-linecap="round" stroke-dasharray="92.7 113.1"/></svg><span>82</span></div>
+        <div><b>Saúde financeira</b><small>Ótima este mês</small></div></div></div></div>
+
+      <div class="glass g3"><div class="glass-in"><div class="g-row">
+        <div class="g-date"><b>12</b><small>dez</small></div>
+        <div><b>Conta de luz</b><small>vence em 3 dias</small></div><span class="g-pay">Paguei ✓</span></div></div></div>
+
+      <div class="glass g4"><div class="glass-in">
+        <span class="eyebrow">Reserva de emergência</span><b class="g-big" style="font-size:1.25rem">38%</b>
+        <div class="g-bar"><i style="width:38%"></i></div><small>Meta: 6 meses de gastos</small></div></div>
+    </div>
+
+    <div class="stage-foot"><span data-icon="shield" data-size="16"></span> Seus dados ficam só na sua conta. O app nunca pede número de cartão.</div>
+  </section>
+
+  <!-- ===== formulário ===== -->
+  <main class="auth-side">
+    <div class="auth-card" id="auth-card">
+      <div class="auth-tabs" id="tabs" data-tab="in" role="tablist">
+        <button type="button" role="tab" id="tab-in" class="active" data-tab="in" aria-selected="true">Entrar</button>
+        <button type="button" role="tab" id="tab-up" data-tab="up" aria-selected="false">Criar conta</button>
       </div>
 
-      <form id="login-form" class="card hidden">
-        <h1 class="text-xl mb-3">Entrar</h1>
-        <div class="mb-3">
-          <label class="label">E-mail</label>
-          <input type="email" id="email" required />
-        </div>
-        <div class="mb-3">
-          <label class="label">Senha</label>
-          <input type="password" id="password" required />
-        </div>
-        <p id="login-error" class="text-danger text-sm hidden"></p>
-        <button class="btn btn-primary" style="width:100%" type="submit">Entrar</button>
-        <p class="text-sm text-muted" style="text-align:center;margin-top:0.75rem">
-          Não tem conta? <a href="cadastro.html" class="text-primary">Criar conta</a>
-        </p>
-      </form>
+      <!-- Entrar -->
+      <section class="panel" id="panel-in" aria-labelledby="tab-in">
+        <h2 class="serif">Bem-vindo de volta</h2>
+        <p class="sub small">Entre para ver como está o seu dia.</p>
+        <form id="form-in" novalidate>
+          <div class="field"><label class="label" for="in-email">E-mail</label>
+            <div class="input-wrap"><input id="in-email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="voce@email.com" required /><span class="lead" data-icon="mail"></span></div></div>
+          <div class="field">
+            <div class="field-row"><label class="label" for="in-pass">Senha</label><button type="button" class="link-btn" id="to-reset">Esqueci a senha</button></div>
+            <div class="input-wrap has-eye"><input id="in-pass" type="password" autocomplete="current-password" placeholder="Sua senha" required /><span class="lead" data-icon="lock"></span><button type="button" class="eye" data-eye="in-pass" aria-label="Mostrar senha"></button></div>
+            <span class="caps-hint" id="in-caps">Caps Lock está ligado</span></div>
+          <label class="switch"><input type="checkbox" id="in-remember" checked /><span class="track"></span><span class="txt">Manter conectado neste aparelho</span></label>
+          <div class="form-msg" id="in-msg" role="alert" aria-live="polite"></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit" id="in-submit">Entrar</button>
+        </form>
+        <div class="google-area hidden" id="google-area-in"><div class="divider mt-3 mb-3">ou</div><button class="btn btn-lg btn-block google" type="button" data-google><span data-icon="google" data-size="20"></span> Continuar com Google</button></div>
+      </section>
+
+      <!-- Criar conta -->
+      <section class="panel hidden" id="panel-up" aria-labelledby="tab-up">
+        <h2 class="serif">Crie sua conta</h2>
+        <p class="sub small">Leva menos de um minuto — e é grátis.</p>
+        <form id="form-up" novalidate>
+          <div class="field"><label class="label" for="up-name">Seu nome</label>
+            <div class="input-wrap"><input id="up-name" autocomplete="name" autocapitalize="words" placeholder="Como quer ser chamado?" maxlength="60" required /><span class="lead" data-icon="user"></span></div></div>
+          <div class="field"><label class="label" for="up-email">E-mail</label>
+            <div class="input-wrap"><input id="up-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="voce@email.com" required /><span class="lead" data-icon="mail"></span></div></div>
+          <div class="field"><label class="label" for="up-pass">Senha</label>
+            <div class="input-wrap has-eye"><input id="up-pass" type="password" autocomplete="new-password" placeholder="Pelo menos 6 caracteres" required /><span class="lead" data-icon="lock"></span><button type="button" class="eye" data-eye="up-pass" aria-label="Mostrar senha"></button></div>
+            <div class="meter" id="meter" data-s="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="meter-label" id="meter-label"></div></div>
+          <details class="more-opts" id="more-opts"><summary>Quer já começar com sua renda? <span class="opt faint" style="font-weight:500">(opcional)</span></summary>
+            <div class="inner">
+              <div class="field"><label class="label" for="up-income">Renda mensal</label><div class="money-input"><input id="up-income" data-money /></div></div>
+              <div class="field"><label class="label" for="up-goal">Quanto quer guardar até o fim do mês</label><div class="money-input"><input id="up-goal" data-money /></div></div>
+              <span class="hint">Com isso o painel já calcula quanto você pode gastar por dia. Dá pra mudar depois.</span>
+            </div></details>
+          <div class="form-msg" id="up-msg" role="alert" aria-live="polite"></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit" id="up-submit">Criar minha conta</button>
+        </form>
+        <div class="google-area hidden" id="google-area-up"><div class="divider mt-3 mb-3">ou</div><button class="btn btn-lg btn-block google" type="button" data-google><span data-icon="google" data-size="20"></span> Criar com Google</button></div>
+      </section>
+
+      <!-- Recuperar senha -->
+      <section class="panel hidden" id="panel-reset" aria-label="Recuperar senha">
+        <h2 class="serif">Recuperar senha</h2>
+        <p class="sub small">Digite seu e-mail e enviaremos um link para criar uma senha nova.</p>
+        <form id="form-reset" novalidate>
+          <div class="field"><label class="label" for="rs-email">E-mail</label>
+            <div class="input-wrap"><input id="rs-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="voce@email.com" required /><span class="lead" data-icon="mail"></span></div></div>
+          <div class="form-msg" id="rs-msg" role="alert" aria-live="polite"></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit" id="rs-submit">Enviar link</button>
+          <button class="btn btn-ghost btn-block" type="button" id="rs-back">Voltar para entrar</button>
+        </form>
+      </section>
+
+      <p class="auth-note"><span data-icon="lock" data-size="14"></span><span>Só você acessa seus dados · protegido pelo Firebase</span></p>
     </div>
   </main>
 
-  <script type="module">
-    import "./tilt.js";
-    import { auth } from "./firebase-config.js";
-    import {
-      onAuthStateChanged,
-      signInWithEmailAndPassword,
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-
-    onAuthStateChanged(auth, (user) => {
-      if (user) location.href = "dashboard.html";
-    });
-
-    const landing = document.getElementById("landing");
-    const loginForm = document.getElementById("login-form");
-    document.getElementById("show-login").addEventListener("click", (e) => {
-      e.preventDefault();
-      landing.classList.add("hidden");
-      loginForm.classList.remove("hidden");
-    });
-
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = document.getElementById("email").value;
-      const password = document.getElementById("password").value;
-      const errorEl = document.getElementById("login-error");
-      errorEl.classList.add("hidden");
-      try {
-        await signInWithEmailAndPassword(auth, email, password);
-        location.href = "dashboard.html";
-      } catch (err) {
-        errorEl.textContent = "E-mail ou senha inválidos.";
-        errorEl.classList.remove("hidden");
-      }
-    });
-  </script>
+  <noscript><p style="position:fixed;inset:0;display:grid;place-content:center;background:#0a0908;color:#f4ede1;text-align:center;padding:24px;z-index:1000">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
+  <script type="module" src="auth.js"></script>
 </body>
 </html>

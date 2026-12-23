@@ -6,19 +6,30 @@
       "**/.*",
       "**/node_modules/**",
       "functions/**",
+      "scripts/**",
+      "package.json",
       "README.md"
     ],
     "headers": [
       {
         "source": "sw.js",
         "headers": [
-          { "key": "Service-Worker-Allowed", "value": "/" },
-          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+          {
+            "key": "Service-Worker-Allowed",
+            "value": "/"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
         ]
       }
     ],
     "rewrites": [
-      { "source": "/", "destination": "/index.html" }
+      {
+        "source": "/",
+        "destination": "/index.html"
+      }
     ]
   },
   "firestore": {
@@ -32,7 +43,7 @@
     {
       "source": "functions",
       "codebase": "default",
-      "runtime": "nodejs20"
+      "runtime": "nodejs22"
     }
   ]
 }

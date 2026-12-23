@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Relatórios — Gestão PRO</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="app" data-page="relatorios">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
+
+  <main class="content" id="content">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow">Para onde vai seu dinheiro</span>
+        <h1 class="serif">Relatórios</h1>
+        <p class="sub">Compare meses, veja suas categorias e imprima ou salve em PDF.</p>
+      </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:230px;margin-bottom:18px"></div><div class="grid grid-4"><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div></div></div>
+  </main>
+
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
+  <script type="module" src="relatorios.js"></script>
+</body>
+</html>

@@ -2,68 +2,32 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Despesas fixas — Gestão Financeira</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Despesas fixas — Gestão PRO</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="style.css" />
-  <datalist id="categorias-fixas">
-    <option value="Água"></option>
-    <option value="Luz"></option>
-    <option value="Aluguel"></option>
-    <option value="Internet"></option>
-    <option value="Telefone"></option>
-    <option value="Condomínio"></option>
-    <option value="Plano de saúde"></option>
-    <option value="Assinatura"></option>
-    <option value="Outro"></option>
-  </datalist>
 </head>
-<body class="app">
-  <div class="loading">Carregando...</div>
-  <div class="content" id="content">
-    <div class="space-between mb-4">
+<body class="app" data-page="despesas-fixas">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
+
+  <main class="content" id="content">
+    <header class="page-head">
       <div>
-        <h1 class="text-2xl">Despesas fixas</h1>
-        <p class="text-muted text-sm">Contas que se repetem todo mês: água, luz, aluguel, internet...</p>
+        <span class="eyebrow">Contas que se repetem todo mês</span>
+        <h1 class="serif">Despesas fixas</h1>
+        <p class="sub">Aluguel, luz, água, internet… Cadastre uma vez e acompanhe o pagamento mês a mês.</p>
       </div>
-      <button id="btn-nova" class="btn btn-primary">+ Nova despesa fixa</button>
-    </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px"></div></div>
+  </main>
 
-    <div class="card">
-      <p class="label">Total mensal (contas ativas)</p>
-      <p class="text-3xl" id="total-fixas">R$ 0,00</p>
-    </div>
-
-    <form id="form-fixa" class="card hidden">
-      <div class="grid grid-2 mb-3">
-        <div>
-          <label class="label">Descrição</label>
-          <input id="f-desc" required placeholder="Ex: Conta de luz" />
-        </div>
-        <div>
-          <label class="label">Categoria</label>
-          <input id="f-categoria" list="categorias-fixas" placeholder="Ex: Luz" />
-        </div>
-        <div>
-          <label class="label">Valor mensal</label>
-          <input id="f-valor" inputmode="decimal" />
-        </div>
-        <div>
-          <label class="label">Dia de vencimento</label>
-          <input id="f-dia" inputmode="numeric" placeholder="Ex: 10" />
-        </div>
-      </div>
-      <div class="row">
-        <button class="btn btn-primary" type="submit">Salvar</button>
-        <button class="btn btn-secondary" type="button" id="btn-cancelar">Cancelar</button>
-      </div>
-    </form>
-
-    <div id="lista-fixas"></div>
-  </div>
-
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
   <script type="module" src="despesas-fixas.js"></script>
 </body>
 </html>

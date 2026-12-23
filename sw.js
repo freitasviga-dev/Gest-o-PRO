@@ -1,11 +1,14 @@
-// Service Worker único do app: cuida da instalação do PWA (permite o
-// navegador oferecer "instalar app") E recebe as notificações push do
-// Firebase Cloud Messaging (o lembrete diário).
+// =====================================================================
+//  sw.js — "service worker" do app. Faz duas coisas:
+//   1) deixa o navegador oferecer "Instalar app";
+//   2) recebe o lembrete diário (push do Firebase) e mostra a notificação.
+//  Ele NÃO guarda arquivos do site em cache: quando você sobe uma versão
+//  nova no GitHub, o app já abre a nova (nada fica "preso" na versão velha).
 //
-// IMPORTANTE: este arquivo roda fora do seu site (não é processado por
-// nenhum bundler), então ele não pode importar firebase-config.js como
-// módulo. Copie os MESMOS valores do seu firebase-config.js para o objeto
-// abaixo. São valores públicos, não há problema em deixá-los visíveis aqui.
+//  ATENÇÃO: este arquivo roda fora do site e não consegue importar o
+//  firebase-config.js. Os valores abaixo precisam ser IGUAIS aos de lá
+//  (são públicos — não tem problema ficarem à mostra).
+// =====================================================================
 
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
@@ -22,30 +25,38 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 self.addEventListener("install", () => self.skipWaiting());
+// (vazio de propósito) alguns navegadores só oferecem "Instalar app" se o service worker tiver este "ouvinte";
+// sem chamar respondWith, tudo continua indo direto para a internet — nada é guardado em cache.
+self.addEventListener("fetch", () => {});
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-// Mostra a notificação quando o app está em segundo plano / fechado.
+// O lembrete chega como "mensagem de dados" (título, texto e destino dentro de `data`),
+// assim só este código mostra a notificação — e ela nunca aparece duplicada.
 messaging.onBackgroundMessage((payload) => {
-  const title = payload.notification?.title || payload.data?.title || "Gestão Financeira";
-  const body = payload.notification?.body || payload.data?.body || "Você tem uma atualização.";
-  const url = payload.data?.url || "dashboard.html";
-
+  if (payload.notification) return; // mensagem pronta do Firebase: o próprio Firebase já mostrou
+  const data = payload.data || {};
+  const title = data.title || "Gestão PRO";
   self.registration.showNotification(title, {
-    body,
+    body: data.body || "Você tem uma novidade no app.",
     icon: "icons/icon-192.png",
     badge: "icons/icon-192.png",
-    data: { url },
+    tag: data.tag || "gf-lembrete",
+    renotify: false,
+    data: { url: data.url || "dashboard.html" },
   });
 });
 
+// Toque na notificação: abre o app (ou volta para ele, se já estiver aberto).
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || "dashboard.html";
-  event.waitUntil(
-    self.clients.matchAll({ type: "window" }).then((clientsArr) => {
-      const existing = clientsArr.find((c) => c.url.includes(url));
-      if (existing) return existing.focus();
-      return self.clients.openWindow(url);
-    })
-  );
+  const target = new URL(event.notification.data?.url || "dashboard.html", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const mine = all.find((c) => c.url.startsWith(self.registration.scope));
+    if (mine) {
+      try { await mine.navigate(target); } catch { /* sem problema: só foca a janela */ }
+      return mine.focus();
+    }
+    return self.clients.openWindow(target);
+  })());
 });

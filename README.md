@@ -1,193 +1,127 @@
-# Gestão Financeira (com IA) — versão estática (HTML/CSS/JS)
+# Gestão PRO
 
-Painel completo de gestão financeira pessoal e empresarial: dívidas fixas e
-variáveis, reserva de emergência, orçamento diário, múltiplas empresas,
-cartões de crédito e um assistente de IA (Claude) que usa seus dados reais
-para dar sugestões. Instalável como app pelo navegador (PWA) e com lembrete
-diário por notificação push.
+Suas finanças pessoais e as das suas empresas em um só lugar — **quanto você pode gastar hoje**, contas a pagar, dívidas, cartões, reserva de emergência, relatórios e um Conselheiro que responde com os seus números.
 
-Esta versão é **site estático puro** — sem Next.js, sem build, sem
-`node_modules` no site em si. Só HTML, CSS e JavaScript (módulos ES, direto
-no navegador), falando com o Firebase. Os arquivos ficam soltos na raiz do
-repositório, prontos pra copiar um por um ou subir a pasta inteira.
+O site é feito só de arquivos simples (HTML, CSS e JavaScript) e fica no **GitHub Pages**. Os dados e o login ficam no **Firebase** (o seu projeto `gestaopro-dd3fb`). Dá para **instalar como aplicativo** no tablet ou celular.
 
-## Stack
-
-- **HTML + CSS + JavaScript puro** (sem framework, sem build)
-- **Firebase Authentication** — login por e-mail/senha, multiusuário
-- **Firestore** — banco de dados, com Security Rules isolando os dados de cada usuário
-- **Cloud Functions** — roda a IA (Anthropic) com a chave protegida no servidor, e dispara o lembrete diário
-- **Firebase Cloud Messaging (FCM)** — notificação diária, mesmo com o navegador fechado
-- **PWA** — instalável pelo navegador no celular ou computador
-
-## Por que Cloud Functions?
-
-Um site estático não pode guardar segredos (qualquer um inspeciona o
-código-fonte no navegador). A chave da Anthropic só pode ficar protegida
-rodando num servidor — por isso ela mora numa Cloud Function
-(`functions/index.js`), nunca nos arquivos `.html`/`.js` do site.
-
-⚠️ **Cloud Functions exigem o plano "Blaze" (pré-pago) do Firebase.** Tem uma
-camada gratuita generosa (milhões de chamadas/mês), mas é necessário
-cadastrar um cartão. Sem isso, as páginas (dashboard, dívidas, reserva,
-cartões, empresas, login) funcionam normalmente — só a parte da **IA** e do
-**lembrete automático** dependem das Functions.
+> **Regra de ouro:** nunca coloque senha, chave secreta, número de cartão ou o arquivo `.json` de “conta de serviço” em nenhum arquivo do GitHub, nem mande em conversa. O app guarda só o **nome do banco e o limite** dos cartões — nunca número, senha ou CVV.
 
 ---
 
-## 1. Criar o projeto Firebase
+## 1. Atualizar o site (pelo tablet)
 
-1. Acesse https://console.firebase.google.com e clique em **Adicionar projeto**.
-2. **Build → Authentication → Get started** → habilite **E-mail/senha**.
-3. **Build → Firestore Database → Create database** (modo produção).
-4. **Configurações do projeto (⚙️) → Geral**, em "Seus apps", clique no
-   ícone **Web `</>`**, dê um nome e copie o objeto `firebaseConfig`.
-5. **Configurações → Cloud Messaging → Web Push certificates → Generate key pair.**
-6. **Configurações → Contas de serviço → Generate new private key** (só será
-   necessário se você quiser rodar scripts administrativos fora das
-   Functions; para o uso normal do app, não precisa).
-7. No canto superior esquerdo do Console, clique em **Upgrade** e mude o
-   projeto para o plano **Blaze** (necessário para publicar as Cloud Functions).
+1. Baixe o arquivo **.zip** do projeto e toque nele para **Extrair** (no app *Meus Arquivos*). Vai aparecer uma pasta com os arquivos.
+2. No GitHub, abra o repositório **Gest-o-PRO** → **Add file** → **Upload files**.
+3. Toque em **choose your files**, entre na pasta extraída e **selecione todos os arquivos soltos** (são 56). Dica: toque e segure em um, depois toque em “Selecionar tudo”. As *pastas* não entram de uma vez — elas ficam para o passo 4.
+4. Role a página até o fim e toque em **Commit changes**. Os arquivos que já existiam são substituídos.
+5. **Pastas** (uma de cada vez, repetindo o passo 2–4 com o endereço abaixo no lugar do `upload/main` do navegador):
 
-## 2. Preencher a configuração do Firebase nos arquivos
+   | Pasta | Endereço para abrir | O que subir lá dentro |
+   |---|---|---|
+   | `icons` | `https://github.com/freitasviga-dev/Gest-o-PRO/upload/main/icons` | os 3 arquivos `.png` (ícone novo) |
+   | `scripts` | `https://github.com/freitasviga-dev/Gest-o-PRO/upload/main/scripts` | `reminder-logic.mjs` e `send-reminders.mjs` |
+   | `.github/workflows` | `https://github.com/freitasviga-dev/Gest-o-PRO/upload/main/.github/workflows` | `lembrete-diario.yml` |
+   | `functions` *(só se for ligar a IA)* | `https://github.com/freitasviga-dev/Gest-o-PRO/upload/main/functions` | `index.js` e `package.json` |
 
-Abra **`firebase-config.js`** e cole os valores do `firebaseConfig` do
-passo 4, além da `VAPID_KEY` do passo 5.
+   Se o tablet esconder pastas que começam com ponto (`.github`), copie o arquivo `lembrete-diario.yml` para uma pasta comum antes de subir.
+6. Espere 1 a 2 minutos e abra o site. Se aparecer **“Nova versão disponível”**, toque em **Atualizar agora**. Se continuar mostrando a tela antiga, feche o app por completo e abra de novo.
 
-Abra **`sw.js`** e cole **os mesmos valores** de `firebaseConfig` lá dentro
-também (um service worker não consegue importar o `firebase-config.js`
-como módulo, por isso precisa estar duplicado nesse arquivo).
-
-## 3. Pegar a chave da IA (Anthropic)
-
-1. Crie uma conta em https://console.anthropic.com
-2. Gere uma chave em **Settings → API Keys**
-
-Guarde essa chave — você vai usá-la no passo 5 (ela nunca vai para o
-código, só para o Secret Manager do Firebase).
-
-## 4. Instalar o Firebase CLI
-
-```bash
-npm install -g firebase-tools
-firebase login
-```
-
-## 5. Configurar e publicar
-
-Dentro da pasta do projeto:
-
-```bash
-firebase use --add        # selecione o projeto que você criou
-
-# Guarda a chave da Anthropic de forma segura (não fica em nenhum arquivo)
-firebase functions:secrets:set ANTHROPIC_API_KEY
-
-# Publica tudo: hosting (os arquivos estáticos), as regras do Firestore
-# e as Cloud Functions
-firebase deploy
-```
-
-Ao final, o terminal mostra a URL pública do seu site (algo como
-`https://SEU-PROJETO.web.app`), já em HTTPS — obrigatório para PWA e
-notificações push.
-
-## 6. Subir para o GitHub
-
-```bash
-git init
-git add .
-git commit -m "Gestão financeira - versão estática"
-git branch -M main
-git remote add origin https://github.com/SEU_USUARIO/SEU_REPOSITORIO.git
-git push -u origin main
-```
-
-(Crie antes um repositório vazio em github.com/new. Se preferir, também dá
-pra criar os arquivos manualmente pelo site do GitHub: **Add file → Create
-new file**, digitando o nome de cada um e colando o conteúdo.)
-
-> Toda vez que você quiser atualizar o site publicado depois de alterar
-> algo, rode `firebase deploy` de novo (e também `git push` para manter o
-> GitHub atualizado — são duas coisas independentes: o GitHub guarda o
-> código, o `firebase deploy` é quem coloca no ar).
-
-## 7. "Baixar o app pelo navegador" (instalar o PWA)
-
-Depois de publicado:
-
-- **Android/Chrome**: abra o site → menu (⋮) → **Instalar app**.
-- **iPhone/Safari**: abra o site → ícone de compartilhar → **Adicionar à Tela de Início**.
-- **Desktop (Chrome/Edge)**: ícone de instalação (⊕) na barra de endereço → **Instalar**.
-
-## 8. Ativar o lembrete diário
-
-Dentro do app, vá em **Configurações**, defina o horário desejado e clique
-em **Ativar lembrete diário** (o navegador vai pedir permissão). A partir
-daí, a Cloud Function `dailyReminder` roda a cada hora e envia o aviso no
-horário escolhido, via Firebase Cloud Messaging, mesmo com o app fechado.
+**Sobre as regras do banco:** elas já estão coladas no Firebase (aba *Regras* do Firestore) e **não mudaram** nesta versão. O arquivo `firestore.rules` do projeto é só uma cópia para guardar.
 
 ---
 
-## Estrutura do projeto
+## 2. Lembrete diário grátis (aviso “Que tal anotar seus gastos de hoje?”)
 
-```
-index.html, index-relacionados    → landing + login
-cadastro.html                     → criar conta
-dashboard.html / dashboard.js     → painel pessoal (orçamento diário, resumo)
-dividas.html / dividas.js         → dívidas fixas e variáveis + estratégia da IA
-reserva.html / reserva.js         → reserva de emergência
-empresas.html / empresas.js       → lista de empresas
-empresa.html / empresa.js         → painel de UMA empresa (?slug=nome-da-empresa)
-cartoes.html / cartoes.js         → cartões de crédito e compras
-assistente.html / assistente.js   → chat livre com a IA
-configuracoes.html / configuracoes.js → dados do perfil e notificações
+Todo dia, no horário que você escolher em **Configurações → Lembrete diário**, o app avisa para anotar os gastos e lembra das contas que vencem hoje ou amanhã. Se você já anotou algo no dia e nada vence, ele fica quieto. Não precisa de cartão: quem envia é uma automação gratuita do GitHub (`.github/workflows/lembrete-diario.yml`).
 
-firebase-config.js   → inicializa o Firebase no navegador (preencha os valores)
-finance.js           → cálculos financeiros puros (orçamento diário, meta de reserva...)
-nav.js               → menu lateral/inferior + proteção de login (requireAuth)
-notifications.js     → liga o botão de notificação (FCM)
-ai-client.js          → chama a Cloud Function "askAI"
-style.css            → todo o visual do app
-manifest.json, sw.js, icons/ → PWA + notificações
+**Faça uma vez:**
 
-firestore.rules, firestore.indexes.json, storage.rules → segurança do Firebase
-firebase.json         → configuração do projeto Firebase (hosting + functions + regras)
-functions/            → Cloud Functions (IA + lembrete diário) — único lugar com "pastas",
-                         porque o Firebase exige essa estrutura para as functions
-```
+1. No **Firebase** → ⚙️ **Configurações do projeto** → aba **Contas de serviço** → **Gerar nova chave privada**. Vai baixar um arquivo `.json`.
+2. Abra esse arquivo com um app de texto (se o tablet não abrir, renomeie para `.txt`) e **copie tudo**, da primeira `{` até a última `}`.
+3. No **GitHub**, no repositório → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
+   - Name: `FIREBASE_SERVICE_ACCOUNT`
+   - Secret: cole o conteúdo copiado → **Add secret**.
+4. Confirme que subiu as pastas `scripts` e `.github/workflows` (passo 5 acima) e o arquivo `package.json`.
+5. Na aba **Actions** do repositório, abra **Lembrete diário** → **Run workflow** para testar. Ele deve terminar com ✔ verde.
+6. No app: **Configurações → Lembrete diário → Ativar neste aparelho** → toque em **Permitir** → **Enviar teste agora**.
 
-### Como os dados ficam organizados no Firestore
+**Bom saber**
 
-```
-users/{uid}
-  (campos: fullName, monthlyIncome, monthEndGoal, notifDailyEnabled,
-   notifDailyTime, fcmTokens[])
-  /debts/{id}
-  /expenses/{id}
-  /incomes/{id}
-  /emergencyFund/main
-  /emergencyFundMoves/{id}
-  /companies/{id}
-    /partners/{id}
-    /entries/{id}
-  /creditCards/{id}
-  /cardPurchases/{id}
-  /aiMessages/{id}
-```
+- O aviso sai na primeira rodada **depois** do horário escolhido (a automação roda a cada hora, no minuto 7) e até 3 horas depois, caso o GitHub atrase. Uma vez por dia.
+- Se o repositório ficar **60 dias sem nenhuma alteração**, o GitHub pausa as automações. Basta abrir a aba **Actions** e tocar em **Enable workflow**.
+- Enquanto o segredo `FIREBASE_SERVICE_ACCOUNT` não existir, a automação não faz nada e não dá erro.
+- Cada aparelho precisa tocar em **Ativar neste aparelho** uma vez. No iPhone/iPad, o aviso só funciona com o app instalado na Tela de Início.
+- Para mudar o texto das mensagens: `scripts/reminder-logic.mjs`, função `buildMessage`.
 
-## Segurança e privacidade
+---
 
-- As **Firestore Security Rules** garantem, no próprio banco, que um usuário
-  nunca leia ou escreva dados de outro usuário.
-- Dos cartões de crédito, o sistema guarda **apenas** apelido, banco,
-  bandeira, limite e (opcionalmente) os 4 últimos dígitos. **Nunca** número
-  completo, CVV ou senha.
-- A chave da Anthropic vive só no Secret Manager do Firebase, usada pela
-  Cloud Function — nunca aparece em nenhum arquivo do site.
+## 3. Chat com IA (opcional — pede cartão de crédito)
 
-## Próximos passos possíveis
+O **Conselheiro** já funciona **sem IA**: ele mostra a nota da sua saúde financeira, conselhos, simuladores (“posso comprar?”, “juntar dinheiro”, “quitar dívidas”) e responde as perguntas prontas e frases como *“dá pra comprar um celular de 1.200 em 10x?”* com os seus números.
 
-- Convites de acesso por empresa, para sócios/funcionários.
-- Gráficos de evolução de gastos/dívidas ao longo dos meses.
-- Importação automática de extratos (open finance).
+O chat com IA de verdade (qualquer pergunta) só liga com o plano **Blaze** do Firebase (precisa de cartão, mas o uso pequeno costuma ficar dentro da cota grátis) e uma chave da **Anthropic**. Quem não tiver, pode ignorar esta parte.
+
+1. No Firebase: ⚙️ → **Uso e faturamento** → mude para o plano **Blaze**.
+2. Abra o **Google Cloud Shell** (`https://shell.cloud.google.com`, funciona no navegador do tablet) e rode, um comando por vez:
+   ```
+   git clone https://github.com/freitasviga-dev/Gest-o-PRO
+   cd Gest-o-PRO
+   firebase login --no-localhost
+   firebase use gestaopro-dd3fb
+   firebase functions:secrets:set ANTHROPIC_API_KEY
+   firebase deploy --only functions
+   ```
+3. No comando `secrets:set`, o terminal pede a chave. **Cole a chave só ali, no terminal.** Nunca no chat, no GitHub ou em um arquivo.
+4. Pronto: o chat do Conselheiro passa a responder qualquer pergunta. Há um limite de 60 perguntas por dia para proteger seu bolso (mude `DAILY_LIMIT` em `functions/index.js`).
+
+---
+
+## 4. Onde mexer (mapa dos arquivos)
+
+| Quero mudar… | Arquivo |
+|---|---|
+| Cores, fontes, tamanhos, o “visual” inteiro | `style.css` (as variáveis estão no topo) e `auth.css` (telas de login) |
+| Nome do app, versão, ligar o login com Google | `app-config.js` (e `version.json` — precisam ter o mesmo número) |
+| Itens do menu lateral e da barra de baixo | `nav.js` (lista `NAV`) |
+| Categorias de gastos, de despesas fixas e de empresas | `finance.js` (`EXPENSE_CATEGORIES`, `FIXED_CATEGORIES`…) |
+| Como o “quanto posso gastar hoje” e a nota de saúde são calculados | `finance.js` (`summarizeMonth`) |
+| Os conselhos automáticos | `insights.js` |
+| O formulário “Novo lançamento” | `quickadd.js` |
+| Textos e botões de cada tela | `dashboard.js`, `extrato.js`, `agenda.js`, `despesas-fixas.js`, `dividas.js`, `cartoes.js`, `reserva.js`, `empresas.js`, `empresa.js`, `relatorios.js`, `assistente.js`, `configuracoes.js` |
+| Tela de entrar / criar conta | `index.html`, `cadastro.html`, `auth.js` |
+| Ícone do app | pasta `icons/` |
+| Textos do lembrete diário | `scripts/reminder-logic.mjs` |
+
+**Sempre que subir uma versão nova:** troque o número em `app-config.js` **e** em `version.json` (ex.: `2.0.1`). Quem estiver com o app aberto vê o aviso “Nova versão disponível”.
+
+---
+
+## 5. Como o app calcula
+
+- **Orçamento do dia** = (renda do mês + rendas extras − contas do mês − meta de sobra − o que já gastou no dia a dia) ÷ dias que faltam, contando hoje.
+- **Contas do mês** = despesas fixas + parcelas das dívidas + faturas dos cartões. “Gastos do dia a dia” são só os lançamentos avulsos (mercado, lazer…); contas pagas pela Agenda não contam duas vezes.
+- Contas com vencimento **antes do dia em que você começou a usar o app** aparecem como “Anterior ao uso do app” e não viram atraso.
+- **Empresas:** *bruto* = o que os clientes já pagaram no mês; *custo* = material dos serviços + despesas (inclui os custos fixos que você marca como pagos); *líquido* = bruto − custo. Depois saem salários e retiradas dos sócios, e o que sobra é o saldo final. “Fiado” é serviço feito e ainda não recebido — dá para cobrar pelo WhatsApp com um toque.
+
+---
+
+## 6. Problemas comuns
+
+| O que aconteceu | O que fazer |
+|---|---|
+| Entra, mas **nada salva** | Firebase → Firestore → **Regras**: cole o conteúdo de `firestore.rules` e toque em **Publicar**. |
+| Erro ao entrar: *domínio não autorizado* | Firebase → Authentication → Configurações → **Domínios autorizados** → adicione `freitasviga-dev.github.io`. |
+| Continua aparecendo a **tela antiga** | Aguarde 2 minutos depois do commit, feche o app por completo e abra de novo, ou toque em **Atualizar agora** (Configurações → Procurar atualização). |
+| **Não chega** o lembrete | Configurações → Lembrete diário: o cartão mostra o que falta (permissão bloqueada, aparelho não ativado…). Veja também se a aba **Actions** do GitHub está com ✔ e se o segredo existe. |
+| **Esqueci o PIN** | Na tela do PIN, toque em *Sair da conta* e entre de novo com e-mail e senha (o PIN é apagado). |
+| Quero **apagar tudo** e recomeçar | Configurações → Zona de perigo (baixe o backup antes). |
+
+---
+
+## 7. Segurança e privacidade
+
+- Cada pessoa só enxerga os **próprios** dados (regras do Firestore).
+- O PIN tranca o app **no aparelho**; ele não vai para a internet.
+- Cartões de crédito: só apelido, banco, bandeira, limite, dias de fechamento/vencimento e (opcional) os 4 últimos dígitos.
+- **Backup:** Configurações → Seus dados → *Baixar backup completo* (arquivo `.json` com tudo). Guarde em local seguro.
+- A cota grátis do Firebase (50 mil leituras por dia) é mais que suficiente para uso pessoal e de uma pequena empresa.

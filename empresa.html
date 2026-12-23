@@ -2,117 +2,32 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Empresa — Gestão Financeira</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Empresa — Gestão PRO</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="style.css" />
-  <datalist id="categorias-custo">
-    <option value="Material"></option>
-    <option value="Fornecedor"></option>
-    <option value="Aluguel"></option>
-    <option value="Funcionário"></option>
-    <option value="Imposto"></option>
-    <option value="Manutenção"></option>
-    <option value="Outro"></option>
-  </datalist>
 </head>
-<body class="app">
-  <div class="loading">Carregando...</div>
-  <div class="content" id="content">
-    <div id="nao-encontrada" class="hidden">
-      <p>Empresa não encontrada.</p>
-      <a href="empresas.html" class="btn btn-secondary">Voltar para empresas</a>
-    </div>
+<body class="app" data-page="empresa">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
 
-    <div id="empresa-body" class="hidden">
-      <div class="mb-4">
-        <a href="empresas.html" class="text-sm text-muted">← Empresas</a>
-        <h1 class="text-2xl" id="empresa-nome">Empresa</h1>
+  <main class="content" id="content">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow" id="c-eyebrow">Empresa</span>
+        <h1 class="serif" id="c-name">&nbsp;</h1>
+        <p class="sub" id="c-sub"></p>
       </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:230px;margin-bottom:18px"></div><div class="grid grid-4"><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div><div class="skel" style="height:128px"></div></div></div>
+  </main>
 
-      <div class="grid grid-3 mb-4">
-        <div class="card"><p class="label">Bruto (receitas)</p><p class="text-lg text-primary" id="emp-bruto">R$ 0,00</p></div>
-        <div class="card"><p class="label">Custo (material, fornecedor, etc.)</p><p class="text-lg text-danger" id="emp-custo">R$ 0,00</p></div>
-        <div class="card"><p class="label">Líquido (bruto − custo)</p><p class="text-lg" id="emp-liquido">R$ 0,00</p></div>
-      </div>
-
-      <div class="card">
-        <p style="font-weight:500" class="mb-2">Resumo do caixa</p>
-        <div class="divider-list text-sm">
-          <div class="space-between"><span class="text-muted">Líquido</span><span id="res-liquido">R$ 0,00</span></div>
-          <div class="space-between"><span class="text-muted">(−) Salários</span><span id="res-salarios">R$ 0,00</span></div>
-          <div class="space-between"><span class="text-muted">(−) Retiradas de sócios</span><span id="res-retiradas">R$ 0,00</span></div>
-          <div class="space-between"><strong>Saldo final em caixa</strong><strong id="res-saldo">R$ 0,00</strong></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <p class="label">Capital de giro</p>
-        <div class="row">
-          <input id="capital-giro" inputmode="decimal" style="flex:1" />
-          <button id="btn-salvar-capital" class="btn btn-secondary">Salvar</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <label class="row mb-2" style="align-items:center;gap:0.5rem;cursor:pointer">
-          <input type="checkbox" id="chk-tem-socios" style="width:auto" />
-          <span style="font-weight:500">Esta empresa tem sócios</span>
-        </label>
-        <div id="area-socios" class="hidden">
-          <form id="form-socio" class="row mb-3">
-            <input id="socio-nome" placeholder="Nome do sócio" style="flex:1" />
-            <input id="socio-pct" placeholder="% part." inputmode="decimal" style="max-width:7rem" />
-            <button class="btn btn-primary" type="submit">Adicionar</button>
-          </form>
-          <div id="lista-socios" class="divider-list"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <p style="font-weight:500" class="mb-2">Lançar serviço, receita, custo ou salário</p>
-        <form id="form-lancamento" class="grid grid-2">
-          <select id="l-tipo">
-            <option value="receita">Receita / serviço (bruto)</option>
-            <option value="despesa">Custo (material, fornecedor, aluguel...)</option>
-            <option value="salario">Salário</option>
-            <option value="retirada_socio">Retirada de sócio</option>
-          </select>
-          <input id="l-categoria" placeholder="Categoria (ex: Material, Aluguel)" list="categorias-custo" />
-          <input id="l-descricao" placeholder="Descrição (ex: Troca de tela iPhone 12)" style="grid-column:1/-1" />
-          <input id="l-valor" placeholder="Valor" inputmode="decimal" />
-          <label class="text-sm text-muted" style="display:flex;align-items:center;gap:0.5rem">
-            <input type="checkbox" id="l-pessoal" style="width:auto" />
-            Contar também como minha renda pessoal
-          </label>
-          <button class="btn btn-primary" type="submit" style="grid-column:1/-1">Lançar</button>
-        </form>
-      </div>
-
-      <div class="card">
-        <div class="space-between mb-3">
-          <p style="font-weight:500">Diagnóstico da IA</p>
-          <button id="btn-ia" class="btn btn-secondary">Analisar essa empresa</button>
-        </div>
-        <p id="ia-resposta" class="text-sm hidden"></p>
-      </div>
-
-      <div class="card">
-        <p style="font-weight:500" class="mb-2">Extrato individual da empresa</p>
-        <div class="filter-tabs">
-          <button class="filter-tab active" data-filter="tudo">Tudo</button>
-          <button class="filter-tab" data-filter="receita">Receita</button>
-          <button class="filter-tab" data-filter="despesa">Custo</button>
-          <button class="filter-tab" data-filter="salario">Salário</button>
-          <button class="filter-tab" data-filter="retirada_socio">Retirada</button>
-        </div>
-        <div id="lista-lancamentos"></div>
-      </div>
-    </div>
-  </div>
-
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
   <script type="module" src="empresa.js"></script>
 </body>
 </html>

@@ -1,52 +1,74 @@
-// Efeito 3D leve nos cards: inclinação ao passar o mouse (desktop) ou
-// ao tocar (tablet/celular), seguindo a lógica de "profundidade" do
-// tema grafite & ouro. Não depende de nenhuma biblioteca.
+// =====================================================================
+//  tilt.js — inclinação 3D nos cartões (.tilt): com o mouse, o cartão
+//  acompanha o ponteiro; no toque, ele se inclina na direção do dedo
+//  e volta ao normal ao soltar. Funciona também em cartões criados depois.
+// =====================================================================
 
-const MAX_TILT = 7; // graus
+const MAX_DEG = 8;
+const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+let current = null;
+let raf = 0;
+let resetTimer = 0;
 
-function applyTilt(card, clientX, clientY) {
-  const rect = card.getBoundingClientRect();
-  const px = (clientX - rect.left) / rect.width;
-  const py = (clientY - rect.top) / rect.height;
-  const rotateY = (px - 0.5) * MAX_TILT * 2;
-  const rotateX = (0.5 - py) * MAX_TILT * 2;
-  card.style.setProperty("--rx", `${rotateX}deg`);
-  card.style.setProperty("--ry", `${rotateY}deg`);
-  card.style.setProperty("--mx", `${px * 100}%`);
-  card.style.setProperty("--my", `${py * 100}%`);
+function apply(el, clientX, clientY) {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const x = (clientX - r.left) / r.width;
+  const y = (clientY - r.top) / r.height;
+  // cartões grandes inclinam menos (senão parecem "tombar")
+  const max = MAX_DEG * Math.min(1, Math.max(0.35, 420 / r.width));
+  el.style.setProperty("--ry", ((x - 0.5) * 2 * max).toFixed(2) + "deg");
+  el.style.setProperty("--rx", ((0.5 - y) * 2 * max).toFixed(2) + "deg");
+  el.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
+  el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+  el.classList.add("is-tilting");
 }
-
-function resetTilt(card) {
-  card.style.setProperty("--rx", "0deg");
-  card.style.setProperty("--ry", "0deg");
+function release(el) {
+  if (!el) return;
+  el.style.setProperty("--rx", "0deg");
+  el.style.setProperty("--ry", "0deg");
+  el.classList.remove("is-tilting");
+}
+function findTilt(target) {
+  const el = target?.closest?.(".tilt");
+  return el && !el.classList.contains("no-tilt") ? el : null;
 }
 
 export function initTilt() {
-  document.querySelectorAll(".card").forEach((card) => {
-    if (card.dataset.tiltInit) return;
-    card.dataset.tiltInit = "1";
+  if (reduce || window.__tiltReady) return;
+  window.__tiltReady = true;
 
-    // Mouse: segue o ponteiro continuamente.
-    card.addEventListener("pointermove", (e) => {
-      if (e.pointerType === "touch") return;
-      applyTilt(card, e.clientX, e.clientY);
-    });
-    card.addEventListener("pointerleave", () => resetTilt(card));
+  document.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch" && e.buttons === 0) return;
+    const el = findTilt(e.target);
+    if (current && current !== el) { release(current); current = null; }
+    if (!el) return;
+    current = el;
+    clearTimeout(resetTimer);
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => apply(el, e.clientX, e.clientY));
+  }, { passive: true });
 
-    // Toque: inclina rapidinho no ponto tocado e volta ao normal.
-    card.addEventListener(
-      "pointerdown",
-      (e) => {
-        if (e.pointerType !== "touch") return;
-        applyTilt(card, e.clientX, e.clientY);
-        setTimeout(() => resetTilt(card), 260);
-      },
-      { passive: true }
-    );
-  });
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    const el = findTilt(e.target);
+    if (!el) return;
+    current = el;
+    clearTimeout(resetTimer);
+    apply(el, e.clientX, e.clientY);
+  }, { passive: true });
+
+  const end = (e) => {
+    if (!current) return;
+    const el = current;
+    if (e.pointerType === "touch") { resetTimer = setTimeout(() => { release(el); if (current === el) current = null; }, 420); }
+  };
+  document.addEventListener("pointerup", end, { passive: true });
+  document.addEventListener("pointercancel", end, { passive: true });
+  document.addEventListener("pointerleave", () => { release(current); current = null; });
+  document.addEventListener("pointerout", (e) => {
+    if (e.pointerType === "touch" || !current) return;
+    if (!e.relatedTarget || !current.contains(e.relatedTarget)) { release(current); current = null; }
+  }, { passive: true });
 }
-
-// As páginas já renderizam os cards no HTML antes deste módulo rodar,
-// então uma chamada inicial basta. Se alguma tela montar cards depois
-// (ex: listas carregadas via Firestore), ela pode chamar initTilt() de novo.
 initTilt();
