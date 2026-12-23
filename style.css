@@ -1,14 +1,36 @@
+/* ============================================================
+   Gestão Financeira — tema "grafite & ouro"
+   Paleta escura e sofisticada, cards com profundidade e leve
+   inclinação 3D ao toque/mouse (ver tilt.js).
+   ============================================================ */
+
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap");
+
 :root {
-  --bg: #0b0f14;
-  --panel: #121821;
-  --panel2: #1a2230;
-  --border: #232c3b;
-  --primary: #3dd68c;
-  --primary2: #2bb673;
-  --danger: #ef4444;
-  --warn: #f59e0b;
-  --muted: #8793a6;
-  --text: #e7ecf3;
+  --bg: #0b0a09;
+  --bg-soft: #121009;
+  --panel: #17140f;
+  --panel2: #221d15;
+  --border: #332a1c;
+  --border-soft: rgba(205, 164, 94, 0.18);
+
+  --gold: #cda45e;
+  --gold-strong: #e8c585;
+  --gold-dim: rgba(205, 164, 94, 0.16);
+  --gold-text-on: #1c160d;
+
+  --primary: var(--gold);
+  --primary2: #b98c46;
+
+  --danger: #e2574c;
+  --warn: #e3b35c;
+  --muted: #a89a86;
+  --text: #f3eee4;
+
+  --shadow-card:
+    0 1px 0 rgba(255, 255, 255, 0.03) inset,
+    0 18px 40px -16px rgba(0, 0, 0, 0.65),
+    0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -20,7 +42,15 @@ html, body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background:
+    radial-gradient(1100px 600px at 10% -10%, rgba(205, 164, 94, 0.07), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(205, 164, 94, 0.05), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
 }
 
 a {
@@ -30,6 +60,8 @@ a {
 
 h1, h2, h3 {
   margin: 0;
+  font-family: "Playfair Display", "Inter", serif;
+  letter-spacing: 0.2px;
 }
 
 .app-shell,
@@ -75,7 +107,7 @@ body.ready .loading {
   width: 16rem;
   flex-shrink: 0;
   border-right: 1px solid var(--border);
-  background: var(--panel);
+  background: linear-gradient(180deg, var(--panel), var(--bg-soft));
   min-height: 100vh;
   padding: 1rem;
   display: none;
@@ -89,13 +121,15 @@ body.ready .loading {
 }
 
 .brand {
+  font-family: "Playfair Display", serif;
   font-weight: 700;
-  font-size: 1.1rem;
+  font-size: 1.2rem;
   padding: 0.75rem 0.5rem;
   margin-bottom: 1rem;
+  color: var(--text);
 }
 .brand span {
-  color: var(--primary);
+  color: var(--gold);
 }
 
 .nav-links {
@@ -109,15 +143,20 @@ body.ready .loading {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.75rem;
   font-size: 0.9rem;
   color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease;
 }
-.nav-link:hover,
-.nav-link.active {
+.nav-link:hover {
   background: var(--panel2);
   color: var(--text);
+}
+.nav-link.active {
+  background: linear-gradient(135deg, var(--gold-dim), transparent);
+  color: var(--gold-strong);
+  box-shadow: inset 0 0 0 1px var(--border-soft);
 }
 
 /* Mobile bottom nav */
@@ -125,7 +164,7 @@ body.ready .loading {
   display: flex;
   position: fixed;
   bottom: 0; left: 0; right: 0;
-  background: var(--panel);
+  background: linear-gradient(180deg, var(--panel), var(--bg-soft));
   border-top: 1px solid var(--border);
   justify-content: space-around;
   padding: 0.5rem 0;
@@ -148,16 +187,44 @@ body.ready .loading {
   line-height: 1;
 }
 .mobile-link.active {
-  color: var(--primary);
+  color: var(--gold-strong);
 }
 
-/* Cards & layout helpers */
+/* Cards & layout helpers — profundidade + inclinação 3D (ver tilt.js) */
 .card {
-  background: var(--panel);
+  position: relative;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.025), transparent 40%),
+    var(--panel);
   border: 1px solid var(--border);
   border-radius: 1.25rem;
   padding: 1.25rem;
   margin-bottom: 1rem;
+  box-shadow: var(--shadow-card);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+  transform-style: preserve-3d;
+  overflow: hidden;
+  will-change: transform;
+}
+.card:hover {
+  border-color: var(--border-soft);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 24px 50px -18px rgba(0, 0, 0, 0.7),
+    0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(205, 164, 94, 0.14), transparent 55%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.card:hover::before {
+  opacity: 1;
 }
 
 .grid {
@@ -201,7 +268,8 @@ input, select, textarea {
   color: var(--text);
 }
 input:focus, select:focus, textarea:focus {
-  outline: 2px solid rgba(61, 214, 140, 0.4);
+  outline: 2px solid var(--gold-dim);
+  border-color: var(--border-soft);
 }
 
 .btn {
@@ -211,20 +279,22 @@ input:focus, select:focus, textarea:focus {
   gap: 0.5rem;
   border-radius: 0.75rem;
   padding: 0.5rem 1rem;
-  font-weight: 500;
+  font-weight: 600;
   border: none;
   cursor: pointer;
   font-size: 0.9rem;
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
+.btn:active { transform: scale(0.97); }
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .btn-primary {
-  background: var(--primary);
-  color: #04130a;
+  background: linear-gradient(135deg, var(--gold-strong), var(--primary2));
+  color: var(--gold-text-on);
 }
-.btn-primary:hover { background: var(--primary2); }
+.btn-primary:hover { filter: brightness(1.08); }
 .btn-secondary {
   background: var(--panel2);
   color: var(--text);
@@ -232,13 +302,13 @@ input:focus, select:focus, textarea:focus {
 }
 .btn-secondary:hover { background: var(--border); }
 .btn-danger {
-  background: rgba(239, 68, 68, 0.9);
+  background: rgba(226, 87, 76, 0.9);
   color: white;
 }
 .btn-danger:hover { background: var(--danger); }
 
 .text-muted { color: var(--muted); }
-.text-primary { color: var(--primary); }
+.text-primary { color: var(--gold-strong); }
 .text-danger { color: var(--danger); }
 .text-sm { font-size: 0.875rem; }
 .text-xs { font-size: 0.75rem; }
@@ -257,18 +327,67 @@ input:focus, select:focus, textarea:focus {
   background: var(--panel2);
   border-radius: 999px;
   overflow: hidden;
+  border: 1px solid var(--border);
 }
 .progress-fill {
   height: 100%;
-  background: var(--primary);
+  background: linear-gradient(90deg, var(--primary2), var(--gold-strong));
   transition: width 0.3s;
 }
 
 .divider-list > * {
-  padding: 0.5rem 0;
+  padding: 0.6rem 0;
   border-bottom: 1px solid var(--border);
 }
 .divider-list > *:last-child { border-bottom: none; }
+
+/* Lista de lançamentos (extrato) */
+.lancamento-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.lancamento-item:last-child { border-bottom: none; }
+.lancamento-info { display: flex; flex-direction: column; min-width: 0; }
+.lancamento-desc { font-weight: 500; }
+.lancamento-meta { font-size: 0.75rem; color: var(--muted); }
+.lancamento-valor { font-weight: 700; white-space: nowrap; }
+.lancamento-valor.gasto { color: var(--danger); }
+.lancamento-valor.renda { color: var(--gold-strong); }
+.lancamento-del {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  width: auto;
+  padding: 0.25rem 0.4rem;
+}
+.lancamento-del:hover { color: var(--danger); }
+
+.filter-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+.filter-tab {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.filter-tab.active {
+  background: var(--gold-dim);
+  border-color: var(--border-soft);
+  color: var(--gold-strong);
+}
 
 .auth-page {
   min-height: 100vh;
@@ -291,8 +410,8 @@ input:focus, select:focus, textarea:focus {
   margin-bottom: 0.75rem;
 }
 .chat-bubble.user {
-  background: var(--primary);
-  color: #04130a;
+  background: linear-gradient(135deg, var(--gold-strong), var(--primary2));
+  color: var(--gold-text-on);
   margin-left: auto;
 }
 .chat-bubble.assistant {

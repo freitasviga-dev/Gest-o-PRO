@@ -8,9 +8,22 @@ import {
   getDoc,
   getDocs,
   addDoc,
+  deleteDoc,
   query,
   where,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function formatarData(iso) {
+  if (!iso) return "";
+  const [ano, mes, dia] = iso.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
 
 requireAuth(async (user) => {
   setupNotificationButton(document.getElementById("btn-notif"));
@@ -71,6 +84,57 @@ requireAuth(async (user) => {
       `${debts.length} em aberto · ${formatBRL(debtRemaining)} restantes`;
     document.getElementById("resumo-reserva").textContent =
       `${formatBRL(efCurrent)} de ${formatBRL(efGoal)} (${efPct.toFixed(0)}%)`;
+
+    // Últimos lançamentos (gastos + renda deste mês), mais recentes primeiro.
+    const lancamentos = [
+      ...expensesSnap.docs.map((d) => ({
+        id: d.id,
+        kind: "gasto",
+        description: d.data().description,
+        amount: Number(d.data().amount),
+        date: d.data().spentAt,
+      })),
+      ...incomesSnap.docs.map((d) => ({
+        id: d.id,
+        kind: "renda",
+        description: d.data().description,
+        amount: Number(d.data().amount),
+        date: d.data().receivedAt,
+      })),
+    ]
+      .sort((a, b) => (a.date < b.date ? 1 : -1))
+      .slice(0, 5);
+
+    const container = document.getElementById("ultimos-lancamentos");
+    if (lancamentos.length === 0) {
+      container.innerHTML = `<p class="text-muted text-sm">Nenhum lançamento ainda.</p>`;
+    } else {
+      container.innerHTML = lancamentos
+        .map(
+          (l) => `
+        <div class="lancamento-item" data-id="${l.id}" data-kind="${l.kind}">
+          <div class="lancamento-info">
+            <span class="lancamento-desc">${escapeHtml(l.description || "(sem descrição)")}</span>
+            <span class="lancamento-meta">${formatarData(l.date)} · ${l.kind === "gasto" ? "Gasto" : "Renda"}</span>
+          </div>
+          <div class="row" style="align-items:center;gap:0.5rem">
+            <span class="lancamento-valor ${l.kind}">${l.kind === "gasto" ? "-" : "+"} ${formatBRL(l.amount)}</span>
+            <button class="lancamento-del" title="Apagar" data-id="${l.id}" data-kind="${l.kind}">🗑️</button>
+          </div>
+        </div>`
+        )
+        .join("");
+
+      container.querySelectorAll(".lancamento-del").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const { id, kind } = btn.dataset;
+          if (!confirm("Apagar este lançamento?")) return;
+          const colecao = kind === "gasto" ? "expenses" : "incomes";
+          await deleteDoc(doc(db, "users", user.uid, colecao, id));
+          await loadAll();
+        });
+      });
+    }
   }
 
   document.getElementById("quick-form").addEventListener("submit", async (e) => {

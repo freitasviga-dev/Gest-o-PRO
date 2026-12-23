@@ -1,8 +1,10 @@
 import { auth } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { initTilt } from "./tilt.js";
 
 const links = [
   { href: "dashboard.html", label: "Painel", icon: "📊" },
+  { href: "extrato.html", label: "Extrato", icon: "🧾" },
   { href: "dividas.html", label: "Dívidas", icon: "💳" },
   { href: "reserva.html", label: "Reserva de emergência", icon: "🛟" },
   { href: "cartoes.html", label: "Cartões de crédito", icon: "🏦" },
