@@ -175,5 +175,5 @@ window.AJUSTES = {
      Vazio = o parque funciona normalmente, só neste aparelho, sem contas nem multiplayer entre pessoas.
      A apiKey do Firebase não é segredo (ela aparece no site de qualquer jeito); o que protege os dados
      são as regras de acesso do banco, que você publica pelo painel do Firebase. */
-  nuvem: { apiKey: "", databaseURL: "" }
+  nuvem: { apiKey: "AIzaSyCDdO11rvXl-wGczRmWPMSLTemssnwnQqQ", databaseURL: "https://sorte-certa-8248c-default-rtdb.firebaseio.com" }
 };
