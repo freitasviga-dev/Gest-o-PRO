@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Placar · Parque Sorte Certa</title>
+<meta name="description" content="Os jogadores de maior nível do parque.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app" class="estreito"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Nuvem, fmt, UI } = P;
+if (!P.iniciar({ pagina: 'placar' })) return;
+const app = document.getElementById('app'), eu = Nuvem.conta();
+const lista = h('ol', { class: 'placar-lista' }), rodape = h('div', { class: 'placar-rodape' }), msg = h('p', { class: 'lista-vazia', role: 'status' }, 'Carregando o placar…');
+const medalha = i => ['🥇', '🥈', '🥉'][i] || String(i + 1);
+
+function linha(j, i) {
+  const fx = P.faixaDoNivel(j.l || 1), eh = eu && j.uid === eu.uid;
+  return h('li', { class: 'placar-linha' + (eh ? ' eu' : '') + (i < 3 ? ' top top' + (i + 1) : ''), style: { '--fc': fx.cor } },
+    h('span', { class: 'placar-pos num', 'aria-label': 'Posição ' + (i + 1) }, medalha(i)),
+    h('span', { class: 'placar-av', 'aria-hidden': 'true' }, j.a || '🙂'),
+    h('span', { class: 'placar-nome' }, h('b', null, j.n || 'Jogador', eh ? h('small', null, ' (você)') : null), h('small', null, fx.e + ' ' + P.tituloDoNivel(j.l || 1))),
+    h('span', { class: 'placar-nivel' }, h('small', null, 'nível'), h('b', { class: 'num' }, fmt.num(j.l || 1))));
+}
+async function carregar() {
+  try {
+    const l = await Nuvem.placar(50);
+    lista.replaceChildren(...l.map(linha)); msg.hidden = l.length > 0; msg.textContent = 'Ainda não há ninguém no placar. Seja o primeiro!';
+    const mim = eu && l.findIndex(j => j.uid === eu.uid);
+    rodape.replaceChildren(eu ? (mim >= 0 ? h('p', null, `Você está em ${mim + 1}º lugar.`) : h('p', null, `Você está fora do top 50 por enquanto (nível ${P.nivelInfo().n}). Jogue mais para subir!`)) : h('div', null, h('p', null, 'Quer aparecer aqui? Crie uma conta com nome e senha.'), h('a', { class: 'btn btn--verde', href: 'entrar.html?voltar=placar.html' }, 'Criar conta ou entrar')));
+  } catch (e) { msg.hidden = false; msg.textContent = 'Não consegui abrir o placar agora. Confira a internet e tente de novo.'; }
+}
+app.append(h('div', { class: 'premios-topo' }, h('h1', null, 'Placar do parque'), h('p', null, 'Os jogadores de maior nível. O nível sobe com o XP, jogando e cumprindo missões.')),
+  Nuvem.configurada() ? h('section', { class: 'bilhete' }, msg, lista, rodape, h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: carregar }, 'Atualizar')) : h('section', { class: 'bilhete' }, h('p', null, 'O placar ainda não foi ligado neste parque. Quem cuida do site precisa configurar a nuvem no arquivo ajustes.js.')));
+if (Nuvem.configurada()) { carregar(); setInterval(() => { if (!document.hidden) carregar(); }, 30000); }
+
+})();
+</script>
+</body>
+</html>

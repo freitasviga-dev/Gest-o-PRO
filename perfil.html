@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Perfil · Parque Sorte Certa</title>
+<meta name="description" content="Seu nível, estatísticas, tema, cuidados e backup do progresso.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app" class="estreito"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Prem, Eco, UI, Som, Backup, Cuidado, fmt, ic, TEMAS, AVATARES, JOGOS, ORDEM_JOGOS, ORDEM_MESAS, RARIDADES } = P;
+if (!P.iniciar({ pagina: 'perfil' })) return;
+let S = P.estado(); const A = P.A, app = document.getElementById('app');
+const salvar = () => P.salvar();
+const limpaNome = v => String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+
+/* ===== carteirinha ===== */
+function vitrineEl() {
+  const ids = (S.perfil.vitrine || []).filter(id => S.prateleira[id]).slice(0, 3), todos = Prem.ITENS;
+  const slots = [0, 1, 2].map(i => { const it = ids[i] && todos.find(x => x.id === ids[i]); return it ? h('span', { class: 'vit-slot cheio', title: it.n, style: { '--cor': RARIDADES[it.r].cor } }, h('i', { 'aria-hidden': 'true' }, it.e), h('span', { class: 'so-leitor' }, it.n)) : h('span', { class: 'vit-slot', 'aria-hidden': 'true' }, '+'); });
+  return h('div', { class: 'vitrine' }, h('div', { class: 'vit-slots', role: 'group', 'aria-label': 'Itens na vitrine' }, slots), h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: escolherVitrine }, ids.length ? 'Trocar vitrine' : 'Montar vitrine'));
+}
+function escolherVitrine() {
+  const donos = Prem.ITENS.filter(i => S.prateleira[i.id]);
+  let sel = (S.perfil.vitrine || []).filter(id => S.prateleira[id]).slice(0, 3);
+  const grade = h('ul', { class: 'vit-grade' });
+  const pintar = () => grade.replaceChildren(...donos.map(i => { const on = sel.indexOf(i.id) >= 0; return h('li', null, h('button', { type: 'button', class: 'vit-item', 'aria-pressed': String(on), style: { '--cor': RARIDADES[i.r].cor }, 'aria-label': i.n, title: i.n, onclick: () => { if (on) sel = sel.filter(x => x !== i.id); else if (sel.length < 3) sel.push(i.id); else { UI.toast('A vitrine tem 3 lugares. Tire um item para pôr outro.', 'erro'); return; } Som.tocar('clique'); pintar(); } }, h('span', { 'aria-hidden': 'true' }, i.e))); }));
+  const corpo = donos.length ? h('div', null, h('p', null, 'Escolha até 3 itens da sua prateleira para mostrar na carteirinha.'), grade) : h('div', null, h('p', null, 'Sua prateleira ainda está vazia. Abra caixas-surpresa na Barraca de Prêmios para ganhar itens.'), h('a', { class: 'btn btn--rosa btn--cheio', href: 'premios.html#prateleira' }, 'Ir para a prateleira'));
+  if (donos.length) pintar();
+  UI.janela({ titulo: 'Vitrine da carteirinha', corpo, botoes: donos.length ? [{ rotulo: 'Pronto', tipo: 'verde', fn: () => { S.perfil.vitrine = sel.slice(); salvar(); tudo(); } }] : [{ rotulo: 'Fechar', tipo: 'papel' }] });
+}
+function carteirinha() {
+  const ni = P.nivelInfo();
+  const campo = h('input', { id: 'perfil-nome', class: 'cart-nome', type: 'text', maxlength: '16', placeholder: 'Seu apelido', autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', 'aria-label': 'Seu apelido', value: S.perfil.nome || '' });
+  const gravar = () => { const v = limpaNome(campo.value); campo.value = v; if (v !== (S.perfil.nome || '')) { S.perfil.nome = v; salvar(); } };
+  campo.addEventListener('change', gravar); campo.addEventListener('blur', gravar);
+  campo.addEventListener('keydown', e => { if (e.key === 'Enter') campo.blur(); });
+  const el = h('section', { class: 'bilhete carteirinha', 'aria-label': 'Sua carteirinha do parque' }, h('div', { class: 'inclina' },
+    h('div', { class: 'cart-topo' }, h('div', { class: 'avatar-grande z2', 'data-faixa': ni.faixa.id, 'aria-hidden': 'true' }, S.perfil.avatar), h('div', { class: 'cart-dados' }, campo, h('div', { class: 'cart-nivel' }, h('b', null, 'Nível ' + fmt.num(ni.n)), h('span', { class: 'cart-faixa', 'data-faixa': ni.faixa.id }, ni.faixa.e + ' ' + ni.titulo)))),
+    h('div', { class: 'barra', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': ni.pct, 'aria-label': 'Progresso até o próximo nível' }, h('i', { style: { width: ni.pct + '%' } })),
+    h('p', { class: 'cart-xp' }, `Faltam ${fmt.num(ni.falta)} XP para o nível ${fmt.num(ni.n + 1)}. O nível não tem fim.`),
+    h('div', { class: 'cart-saldos' }, h('span', null, h('i', { html: ic('moeda') }), h('b', null, fmt.moedas(S.saldo)), ' moedas'), h('span', null, h('i', null, '🎟️'), h('b', null, String(S.bilhetes)), S.bilhetes === 1 ? ' bilhete' : ' bilhetes')),
+    vitrineEl()));
+  UI.inclinar(el, { max: 4 });
+  return el;
+}
+
+/* ===== avatar e tema ===== */
+function secaoAvatar() {
+  const lista = AVATARES.map(av => {
+    const livre = S.desbloq.avatares.indexOf(av) >= 0, nv = Prem.nivelQueLibera('av', av), dica = nv ? `Sai no nível ${nv}` : 'Sai ao abrir o parque instalado no celular';
+    return h('li', null, h('button', { type: 'button', class: 'avatar-op', 'aria-pressed': String(S.perfil.avatar === av), disabled: !livre, 'aria-label': livre ? 'Avatar ' + av : `Avatar bloqueado: ${dica}`, title: livre ? '' : dica, onclick: () => { S.perfil.avatar = av; salvar(); Som.tocar('pop'); tudo(); } }, livre ? av : '🔒'));
+  });
+  return h('section', { class: 'secao' }, h('h2', null, 'Avatar'), h('p', { class: 'secao-sub' }, 'Os que estão com cadeado saem quando você sobe de nível.'), h('ul', { class: 'avatares' }, lista));
+}
+function secaoTema() {
+  const opcoes = Object.keys(TEMAS).map(k => {
+    const livre = S.desbloq.temas.indexOf(k) >= 0, nv = Prem.nivelQueLibera('tema', k), uso = S.perfil.tema === k;
+    return h('li', null, h('button', { type: 'button', class: 'tema-op', 'aria-pressed': String(uso), disabled: !livre, style: { '--cor': TEMAS[k].cor }, onclick: () => { S.perfil.tema = k; salvar(); P.aplicarTema(); Som.tocar('clique'); tudo(); } },
+      h('span', { class: 'tema-bolha', 'aria-hidden': 'true' }, livre ? TEMAS[k].emoji : '🔒'), h('b', null, TEMAS[k].nome), h('small', null, uso ? 'Em uso' : livre ? 'Tocar para usar' : `Nível ${nv}`)));
+  });
+  return h('section', { class: 'secao' }, h('h2', null, 'Cor do parque'), h('ul', { class: 'temas' }, opcoes));
+}
+
+/* ===== estatísticas ===== */
+function recibo() {
+  const st = S.stats, taxa = st.rodadas ? ` (${fmt.pct(st.vitorias / st.rodadas * 100, 0)})` : '';
+  const linhas = [
+    ['Rodadas jogadas', fmt.num(st.rodadas)], ['Rodadas ganhas', fmt.num(st.vitorias) + taxa],
+    ['Maior multiplicador', st.maiorMult ? fmt.mult(st.maiorMult) : '—'], ['Maior ganho numa rodada', st.maiorGanho ? fmt.moedas(st.maiorGanho) + ' moedas' : '—'],
+    ['Maior sequência de vitórias', fmt.num(st.maiorSeq)], ['Moedas apostadas', fmt.moedas(st.apostado)], ['Taxa de mesa paga', st.taxas ? fmt.moedas(st.taxas) : '0'], ['Moedas devolvidas', fmt.moedas(st.pago)],
+    ['Seu retorno até agora', st.apostado ? fmt.pct(st.pago / (st.apostado + (st.taxas || 0)) * 100, 1) : '—'], ['Rodadas de treino', fmt.num(st.treino || 0)]
+  ];
+  return h('ul', { class: 'recibo' }, linhas.map(([r, v]) => h('li', null, h('span', null, r), h('i', { 'aria-hidden': 'true' }), h('b', null, v))));
+}
+function tabelaJogos() {
+  const lin = ORDEM_JOGOS.concat(ORDEM_MESAS).map(id => {
+    const j = S.stats.porJogo[id], jogo = JOGOS[id];
+    return h('tr', null, h('th', { scope: 'row' }, h('span', { 'aria-hidden': 'true' }, jogo.emoji + ' '), jogo.nome), h('td', null, j && j.r ? fmt.num(j.r) : '—'), h('td', null, j && j.ap ? fmt.pct(j.pg / (j.ap + (j.tx || 0)) * 100, 0) : '—'), h('td', null, P.rtpTexto(id)));
+  });
+  return h('table', { class: 'tab-jogos' }, h('caption', { class: 'so-leitor' }, 'Seu desempenho em cada barraca'), h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Barraca'), h('th', { scope: 'col' }, 'Rodadas'), h('th', { scope: 'col' }, 'Seu retorno'), h('th', { scope: 'col' }, 'Do jogo'))), h('tbody', null, lin));
+}
+
+/* ===== gráfico do saldo ===== */
+const COR_LINHA = '#7B5CFF', COR_PAPEL = '#FFF4DA';
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+const rotuloEixo = v => (Math.abs(v) >= 10000 ? fmt.num(v / 1000, v % 1000 ? 1 : 0) + ' mil' : fmt.num(v));
+function passoBom(alcance) { const alvo = Math.max(alcance, 1) / 3, mag = Math.pow(10, Math.floor(Math.log10(alvo))), f = alvo / mag; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag; }
+function secaoGrafico() {
+  const bruto = (S.serie || []).filter(Number.isFinite), serie = bruto.slice(-100), N = serie.length, base = Math.round(A.moedasIniciais * 100);
+  const sec = h('section', { class: 'secao' }, h('h2', null, 'Seu saldo, rodada a rodada'));
+  if (N < 2) { sec.append(h('div', { class: 'bilhete vazio-grafico' }, h('p', null, 'O gráfico aparece depois da sua segunda rodada. Ele mostra como o seu saldo sobe e desce.'), h('a', { class: 'btn btn--verde', href: 'index.html' }, 'Escolher uma barraca'))); return sec; }
+  const caixa = h('div', { class: 'grafico-caixa' }), tip = h('div', { class: 'tip', hidden: true, role: 'presentation' });
+  const rol = serie.map(v => v / 100), baseM = base / 100;
+  const quedaTotal = serie[N - 1] - serie[0];
+  const resumo = `Saldo nas últimas ${N} jogadas: de ${fmt.num(rol[0])} para ${fmt.num(rol[N - 1])} moedas, mínimo ${fmt.num(Math.min(...rol))}, máximo ${fmt.num(Math.max(...rol))}.`;
+  let idx = N - 1, svg = null;
+  const largura = () => Math.max(260, Math.round(caixa.clientWidth || 340));
+  function desenhar() {
+    const W = largura(), H = Math.max(160, Math.min(230, Math.round(W * 0.52))), ml = 46, mr = 16, mt = 18, mb = 28, pw = W - ml - mr, ph = H - mt - mb;
+    const mn = Math.min(...rol, baseM), mx = Math.max(...rol, baseM), passo = Math.max(1, passoBom(mx - mn));
+    let lo = Math.floor(mn / passo) * passo, hi = Math.ceil(mx / passo) * passo; if (hi === lo) hi = lo + passo;
+    const X = i => ml + (N === 1 ? 0 : i / (N - 1) * pw), Y = v => mt + (1 - (v - lo) / (hi - lo)) * ph;
+    const novo = sv('svg', { class: 'grafico', viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true', focusable: 'false' });
+    for (let t = lo; t <= hi + passo / 1000; t += passo) {
+      novo.append(sv('line', { x1: ml, x2: W - mr, y1: Y(t), y2: Y(t), stroke: '#12153824', 'stroke-width': 1 }));
+      const tx = sv('text', { x: ml - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'eixo' }); tx.textContent = rotuloEixo(Math.round(t * 100) / 100); novo.append(tx);
+    }
+    const yBase = mt + ph;
+    let d = ''; rol.forEach((v, i) => { d += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); });
+    novo.append(sv('path', { d: `${d}L${X(N - 1).toFixed(1)} ${yBase}L${X(0).toFixed(1)} ${yBase}Z`, fill: COR_LINHA, 'fill-opacity': 0.1 }));
+    /* linha de referência: o saldo com que você começou */
+    novo.append(sv('line', { x1: ml, x2: W - mr, y1: Y(baseM), y2: Y(baseM), stroke: '#4A4E78', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+    const noFim = Math.abs(rol[N - 1] - baseM) < Math.abs(rol[0] - baseM), rb = sv('text', { x: noFim ? ml + 4 : W - mr, y: Y(baseM) - 6, 'text-anchor': noFim ? 'start' : 'end', class: 'eixo ref' });
+    rb.textContent = `Saldo inicial: ${fmt.num(baseM)}`; novo.append(rb);
+    novo.append(sv('path', { d, fill: 'none', stroke: COR_LINHA, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const fimX = X(N - 1), fimY = Y(rol[N - 1]);
+    novo.append(sv('circle', { cx: fimX, cy: fimY, r: 5, fill: COR_LINHA, stroke: COR_PAPEL, 'stroke-width': 2 }));
+    const el = sv('text', { x: fimX - 9, y: fimY + (fimY - mt < 22 ? 18 : -10), 'text-anchor': 'end', class: 'eixo valor' }); el.textContent = fmt.num(rol[N - 1]); novo.append(el);
+    const xe = sv('text', { x: ml, y: H - 7, class: 'eixo' }); xe.textContent = `há ${N - 1} rodadas`; novo.append(xe);
+    const xd = sv('text', { x: W - mr, y: H - 7, 'text-anchor': 'end', class: 'eixo' }); xd.textContent = 'agora'; novo.append(xd);
+    /* camada de leitura: cruz + ponto que seguem o dedo ou o mouse */
+    const cruz = sv('line', { class: 'cruz', y1: mt, y2: yBase, stroke: '#121538', 'stroke-opacity': 0.4, 'stroke-width': 1, visibility: 'hidden' });
+    const ponto = sv('circle', { class: 'ponto', r: 5, fill: COR_LINHA, stroke: COR_PAPEL, 'stroke-width': 2, visibility: 'hidden' });
+    novo.append(cruz, ponto);
+    const mostrar = i => {
+      idx = Math.max(0, Math.min(N - 1, i));
+      cruz.setAttribute('x1', X(idx)); cruz.setAttribute('x2', X(idx)); cruz.setAttribute('visibility', 'visible');
+      ponto.setAttribute('cx', X(idx)); ponto.setAttribute('cy', Y(rol[idx])); ponto.setAttribute('visibility', 'visible');
+      const atras = N - 1 - idx, dif = idx ? rol[idx] - rol[idx - 1] : 0;
+      tip.replaceChildren(h('b', null, fmt.num(rol[idx]) + ' moedas'), h('span', null, (atras === 0 ? 'agora' : `há ${atras} ${atras === 1 ? 'rodada' : 'rodadas'}`) + (idx ? ` · ${dif >= 0 ? '+' : '−'}${fmt.num(Math.abs(dif))}` : '')));
+      tip.hidden = false;
+      const lg = caixa.clientWidth, tw = tip.offsetWidth, px = Math.max(tw / 2 + 2, Math.min(lg - tw / 2 - 2, X(idx)));
+      const emBaixo = Y(rol[idx]) - 14 - tip.offsetHeight < 0;
+      tip.classList.toggle('abaixo', emBaixo); tip.style.left = px + 'px'; tip.style.top = (emBaixo ? Y(rol[idx]) + 14 : Y(rol[idx]) - 12) + 'px';
+    };
+    const esconder = () => { cruz.setAttribute('visibility', 'hidden'); ponto.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+    const acha = e => { const r = novo.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width); return Math.round((x - ml) / pw * (N - 1)); };
+    const alvo = sv('rect', { x: ml - 6, y: 0, width: pw + 12, height: H, fill: 'transparent' });
+    alvo.addEventListener('pointerdown', e => mostrar(acha(e)));
+    alvo.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) mostrar(acha(e)); });
+    alvo.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') esconder(); });
+    novo.append(alvo);
+    novo._mostrar = mostrar; novo._esconder = esconder;
+    if (svg) svg.replaceWith(novo); else caixa.prepend(novo);
+    svg = novo; tip.hidden = true;
+  }
+  caixa.append(tip);
+  caixa.setAttribute('tabindex', '0'); caixa.setAttribute('role', 'group'); caixa.setAttribute('aria-label', resumo + ' Use as setas para ler cada ponto.');
+  caixa.addEventListener('keydown', e => {
+    const k = e.key, m = { ArrowLeft: idx - 1, ArrowRight: idx + 1, Home: 0, End: N - 1 }[k]; if (m === undefined) return;
+    e.preventDefault(); if (svg) svg._mostrar(tip.hidden && k.startsWith('Arrow') ? N - 1 : m);
+  });
+  caixa.addEventListener('blur', () => { if (svg) svg._esconder(); });
+  const linhas = serie.map((v, i) => { const atras = N - 1 - i; return h('tr', null, h('th', { scope: 'row' }, atras === 0 ? 'agora' : `há ${atras} ${atras === 1 ? 'rodada' : 'rodadas'}`), h('td', null, fmt.moedas(v))); }).reverse();
+  const tabela = h('details', { class: 'tabela-detalhes' }, h('summary', null, 'Ver os números do gráfico'), h('div', { class: 'rolagem' }, h('table', null, h('caption', { class: 'so-leitor' }, 'Saldo depois de cada jogada, da mais recente para a mais antiga'), h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Quando'), h('th', { scope: 'col' }, 'Saldo (moedas)'))), h('tbody', null, linhas))));
+  sec.append(h('div', { class: 'bilhete' }, h('p', { class: 'dica' }, `Cada ponto é o seu saldo depois de uma rodada ou de uma recarga grátis. ${quedaTotal >= 0 ? 'Neste trecho você subiu' : 'Neste trecho você desceu'} ${fmt.num(Math.abs(quedaTotal) / 100)} moedas.`), caixa, tabela));
+  desenhar();
+  if (window.ResizeObserver) { let ult = largura(), t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { const l = largura(); if (Math.abs(l - ult) > 4) { ult = l; desenhar(); } }, 120); }).observe(caixa); }
+  return sec;
+}
+
+/* ===== ajustes ===== */
+function linhaInterruptor(titulo, sub, ligado, aoMudar) {
+  const bt = h('button', { type: 'button', role: 'switch', 'aria-pressed': String(ligado), 'aria-label': titulo, onclick: () => { const v = bt.getAttribute('aria-pressed') !== 'true'; bt.setAttribute('aria-pressed', String(v)); aoMudar(v); } });
+  return h('div', { class: 'interruptor' }, h('div', null, h('b', null, titulo), h('small', null, sub)), bt);
+}
+function secaoAjustes() {
+  const lemb = [[0, 'Desligado'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hora']];
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Lembrete de tempo de jogo' }, lemb.map(([m, r]) => h('button', { type: 'button', 'aria-pressed': String((S.perfil.lembrete || 0) === m), onclick: () => { S.perfil.lembrete = m; salvar(); Som.tocar('clique'); seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(lemb[i][0] === m))); } }, r)));
+  return h('section', { class: 'secao' }, h('h2', null, 'Ajustes'), h('div', { class: 'bilhete ajustes' },
+    linhaInterruptor('Som', 'efeitos sonoros das barracas', !!S.perfil.som, v => { S.perfil.som = v; salvar(); P.atualizarSom(); if (v) Som.tocar('clique'); }),
+    linhaInterruptor('Vibração', 'só em celulares que permitem', !!S.perfil.vib, v => { S.perfil.vib = v; salvar(); if (v) Som.vibrar(30); }),
+    h('div', { class: 'ajuste-lembrete' }, h('b', null, 'Lembrete de pausa'), h('small', null, 'Um aviso depois de tanto tempo jogando seguido.'), seg),
+    P.instalado() ? null : h('button', { class: 'btn btn--mostarda btn--cheio', type: 'button', onclick: P.instalar }, h('span', { html: ic('baixar') }), 'Instalar no celular')));
+}
+
+/* ===== cuidados: limite de aposta, tempo por dia e pausa ===== */
+function segmento(rotulo, opcoes, atual, aoEscolher) {
+  const seg = h('div', { class: 'seg seg--quebra', role: 'group', 'aria-label': rotulo }, opcoes.map(([v, r]) => h('button', { type: 'button', 'aria-pressed': String(v === atual), onclick: () => aoEscolher(v) }, r)));
+  return seg;
+}
+function secaoCuidados() {
+  const lim = Eco.limite(), L = S.perfil.limite || { valor: 0, pend: null }, LT = S.perfil.limiteTempo || { valor: 0, pend: null };
+  const tAtual = Cuidado.tempoMin(), vAtual = L.valor > 0 ? L.valor : 0;
+  const opLim = [[0, 'Só o do nível']].concat([50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000].filter(v => v * 100 < lim.porNivel).map(v => [v, fmt.compacto(v)]));
+  const opTempo = [[0, 'Sem limite'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h'], [240, '4 h']];
+  const pendTxt = (pend, fmtV) => pend ? h('p', { class: 'dica pend' }, `Mudança para ${fmtV(pend.valor)} libera em ${fmt.tempo(Math.max(0, pend.em - P.Tempo.agora()))}.`) : null;
+  const hoje = Cuidado.tempoHoje();
+  const pausas = [[24, '24 horas'], [24 * 7, '7 dias'], [24 * 30, '30 dias']];
+  return h('section', { class: 'secao', id: 'cuidados' }, h('h2', null, 'Cuidados e limites'), h('div', { class: 'bilhete cuidados' },
+    h('p', null, 'Jogo é diversão. Aqui você escolhe quanto quer deixar o parque solto: baixar um limite vale na hora; subir ou tirar um limite só vale depois de 24 horas, para a decisão ser calma.'),
+    h('div', { class: 'cuidado-bloco' }, h('b', null, 'Limite de aposta por rodada'), h('small', null, `O do seu nível (${lim.nivel}) é ${lim.semLimite ? 'sem limite' : fmt.moedas(lim.porNivel) + ' moedas'}. Seu limite pessoal vale se for menor.`),
+      segmento('Limite pessoal de aposta', opLim, vAtual, v => { const r = Eco.definirLimite(v); UI.toast(r.imediato ? (v ? `Limite pessoal: ${fmt.num(v)} moedas por rodada.` : 'Agora vale só o limite do seu nível.') : 'Anotado. A mudança vale daqui a 24 horas.', 'ok'); Som.tocar('clique'); tudo(); }), pendTxt(L.pend, v => v ? fmt.num(v) + ' moedas' : 'o limite do nível')),
+    h('div', { class: 'cuidado-bloco' }, h('b', null, 'Tempo por dia'), h('small', null, `Hoje você jogou ${fmt.tempo(hoje * 1000)}. Ao chegar no limite o parque fecha até amanhã e as moedas ficam guardadas.`),
+      segmento('Limite de tempo por dia', opTempo, tAtual, v => { const r = Cuidado.definirTempo(v); UI.toast(r.imediato ? (v ? `Limite de tempo: ${v >= 60 ? v / 60 + ' h' : v + ' min'} por dia.` : 'Sem limite de tempo por dia.') : 'Anotado. A mudança vale daqui a 24 horas.', 'ok'); Som.tocar('clique'); tudo(); }), pendTxt(LT.pend, v => v ? (v >= 60 ? v / 60 + ' h' : v + ' min') : 'sem limite')),
+    h('div', { class: 'cuidado-bloco' }, h('b', null, 'Pausa'), h('small', null, 'Precisa de um tempo longe? O parque fecha para você pelo período escolhido e não dá para cancelar antes. As moedas ficam guardadas.'),
+      h('div', { class: 'seg seg--quebra', role: 'group', 'aria-label': 'Pausar o parque' }, pausas.map(([hs, r]) => h('button', { type: 'button', onclick: async () => {
+        const sim = await UI.confirmar(`Pausar por ${r}?`, 'Durante a pausa você não consegue entrar no parque, nem pelo celular. Não dá para desfazer. Suas moedas e seu progresso ficam guardados.', 'Pausar', 'Voltar'); if (!sim) return;
+        Cuidado.pausar(hs); location.reload(); } }, r)))),
+    h('p', { class: 'dica' }, 'Se o jogo estiver atrapalhando a sua vida, converse com alguém de confiança. No Brasil, o CVV atende de graça pelo 188, a qualquer hora.')));
+}
+
+/* ===== backup ===== */
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch (e) { /* tenta o jeito antigo */ }
+  const ta = h('textarea', { readonly: true, 'aria-hidden': 'true', tabindex: '-1', style: { position: 'fixed', top: '-1000px', opacity: '0' } }); ta.value = texto; document.body.append(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); return ok;
+}
+function baixar(texto) {
+  const url = URL.createObjectURL(new Blob([texto], { type: 'text/plain;charset=utf-8' }));
+  const a = h('a', { href: url, download: 'progresso-parque-sorte-certa.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+function restaurar() {
+  const area = h('textarea', { class: 'campo-codigo', rows: '5', placeholder: 'Cole aqui o código, que começa com PSC1.', 'aria-label': 'Código do backup', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off' });
+  const arq = h('input', { type: 'file', accept: '.txt,text/plain', 'aria-label': 'Ou escolha o arquivo do backup', onchange: async e => { const f = e.target.files && e.target.files[0]; if (!f) return; if (f.size > 400000) { erro.textContent = 'Esse arquivo é grande demais para ser um backup do parque.'; erro.hidden = false; return; } try { area.value = (await f.text()).trim(); erro.hidden = true; } catch (x) { erro.textContent = 'Não consegui ler o arquivo.'; erro.hidden = false; } } });
+  const erro = h('p', { class: 'campo-erro', role: 'alert', hidden: true });
+  UI.janela({ titulo: 'Restaurar progresso', corpo: h('div', { class: 'restaurar' }, h('p', null, 'Cole o código ou escolha o arquivo que você salvou. O progresso que está neste aparelho será trocado pelo do backup.'), area, h('label', { class: 'arquivo' }, h('span', null, 'Ou escolha o arquivo:'), arq), erro),
+    botoes: [{ rotulo: 'Cancelar', tipo: 'papel' }, { rotulo: 'Restaurar', tipo: 'verde', fechar: false, fn: j => {
+      let novo; try { novo = Backup.ler(area.value); } catch (e) { erro.textContent = e.message; erro.hidden = false; return; }
+      Backup.aplicar(novo); j.fechar(); UI.toast('Progresso restaurado.', 'ok'); setTimeout(() => location.reload(), 900);
+    } }] });
+}
+function secaoBackup() {
+  return h('section', { class: 'secao' }, h('h2', null, 'Guardar o progresso'), h('div', { class: 'bilhete backup' },
+    h('p', null, 'O parque não tem conta nem senha. Seu progresso fica salvo só neste aparelho e neste navegador. Se você limpar os dados do navegador, ele some. Para trocar de celular ou guardar uma cópia, use o código abaixo.'),
+    h('div', { class: 'backup-botoes' },
+      h('button', { class: 'btn btn--ceu', type: 'button', onclick: async () => { const ok = await copiar(Backup.gerar()); UI.toast(ok ? 'Código copiado. Cole num lugar seguro.' : 'Não consegui copiar. Use “Baixar arquivo”.', ok ? 'ok' : 'erro'); } }, h('span', { html: ic('copiar') }), 'Copiar código'),
+      h('button', { class: 'btn btn--papel', type: 'button', onclick: () => { baixar(Backup.gerar()); UI.toast('Arquivo baixado.', 'ok'); } }, h('span', { html: ic('baixar') }), 'Baixar arquivo'),
+      h('button', { class: 'btn btn--verde', type: 'button', onclick: restaurar }, 'Restaurar progresso')),
+    h('p', { class: 'dica' }, 'O código não é protegido contra edição. Como as moedas são só de brincadeira, isso não muda nada além da sua própria diversão.'),
+    h('button', { class: 'btn btn--tomate btn--pequeno apagar', type: 'button', onclick: async () => {
+      const sim = await UI.confirmar('Apagar todo o progresso?', 'Moedas, nível, conquistas e prateleira deste aparelho serão apagados e não dá para desfazer. Faça um backup antes se quiser guardar.', 'Apagar tudo', 'Cancelar');
+      if (!sim) return; Backup.zerar(); UI.toast('Progresso apagado. Você começa de novo.', 'ok'); setTimeout(() => location.reload(), 900);
+    } }, 'Apagar todo o progresso')));
+}
+
+/* ===== conta ===== */
+function secaoConta() {
+  const N = P.Nuvem; if (!N.configurada()) return null;
+  const c = N.conta();
+  if (!c) return h('section', { class: 'bilhete conta-cartao' }, h('h2', null, 'Conta'), h('p', null, 'Você está jogando como visitante: o progresso fica só neste aparelho. Crie uma conta com nome e senha para guardar na nuvem, aparecer no placar e desafiar outros jogadores.'), h('a', { class: 'btn btn--verde', href: 'entrar.html?voltar=perfil.html' }, 'Criar conta ou entrar'));
+  const copiar = async () => { try { await navigator.clipboard.writeText(String(c.id)); UI.toast('ID copiado.', 'ok'); } catch (e) { UI.toast('Seu ID é ' + c.id + '.', 'ok'); } };
+  return h('section', { class: 'bilhete conta-cartao' }, h('h2', null, 'Conta'), h('p', null, 'Jogador: ', h('b', null, c.nome)),
+    h('div', { class: 'conta-id' }, h('small', null, 'ID de suporte'), h('b', { class: 'num' }, c.id || '—'), h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: copiar }, 'Copiar')),
+    h('p', { class: 'dica' }, 'Se precisar de ajuda, informe este número ao suporte. O progresso é copiado para a nuvem sozinho; só um aparelho joga por vez.'),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn btn--papel', type: 'button', onclick: () => N.sair() }, 'Sair da conta'), h('button', { class: 'btn btn--tomate btn--pequeno', type: 'button', onclick: excluirConta }, 'Excluir minha conta')));
+}
+function excluirConta() {
+  const senha = h('input', { type: 'password', class: 'campo-texto', autocomplete: 'current-password', placeholder: 'Sua senha', 'aria-label': 'Sua senha' }), erro = h('p', { class: 'campo-erro', hidden: true, role: 'alert' });
+  UI.janela({ titulo: 'Excluir a conta?', corpo: h('div', null, h('p', null, 'Isso apaga a sua conta, o seu nome, o seu ID e a cópia do progresso na nuvem. Não dá para desfazer. O progresso deste aparelho continua nele.'), senha, erro),
+    botoes: [{ rotulo: 'Voltar', tipo: 'papel' }, { rotulo: 'Excluir para sempre', tipo: 'tomate', fechar: false, fn: async api => { try { await P.Nuvem.excluir(senha.value); UI.toast('Conta excluída.', 'ok'); api.fechar(); location.href = 'index.html'; } catch (e) { erro.hidden = false; erro.textContent = e.amigavel || 'Não consegui excluir agora. Tente de novo.'; } } }] });
+}
+
+/* ===== página ===== */
+function tudo() {
+  const y = window.scrollY;
+  app.replaceChildren(...[h('h1', { class: 'so-leitor' }, 'Seu perfil'), carteirinha(), secaoConta(), secaoAvatar(), h('section', { class: 'secao' }, h('h2', null, 'Suas estatísticas'), h('div', { class: 'bilhete' }, recibo()),
+    h('div', { class: 'bilhete tabela-bilhete' }, tabelaJogos(), h('p', { class: 'dica' }, 'Com poucas rodadas, o seu retorno varia muito para cima e para baixo. O retorno do jogo é a média de milhões de rodadas e é o que vale no longo prazo.'))),
+    secaoGrafico(), secaoCuidados(), secaoTema(), secaoAjustes(), secaoBackup()].filter(Boolean));
+  window.scrollTo(0, y); P.atualizarTopo(0);
+}
+P.on('externo', () => { S = P.estado(); tudo(); });
+tudo();
+
+})();
+</script>
+</body>
+</html>

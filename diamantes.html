@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Diamantes · Parque Sorte Certa</title>
+<meta name="description" content="Cinco gemas, combinações premiadas.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'diamantes' })) return;
+const RTP = rtpDe('diamantes'), TAB = MAT.diamTabela(RTP), CATS = Object.fromEntries(TAB.map(c => [c.id, c]));
+/* sete gemas, cada uma com cor e formato próprios (quem não distingue cores ainda diferencia pela forma) */
+const GEMAS = [
+  { nome: 'Rubi', cor: '#F0432F', forma: '<circle cx="20" cy="20" r="14"/>' },
+  { nome: 'Âmbar', cor: '#FFB81F', forma: '<rect x="7" y="7" width="26" height="26" rx="4"/>' },
+  { nome: 'Esmeralda', cor: '#12B886', forma: '<path d="M20 5L36 33H4Z" stroke-linejoin="round"/>' },
+  { nome: 'Safira', cor: '#3FB8E8', forma: '<path d="M20 3L35 20L20 37L5 20Z" stroke-linejoin="round"/>' },
+  { nome: 'Ametista', cor: '#7B5CFF', forma: '<path d="M11 6H29L37 20L29 34H11L3 20Z" stroke-linejoin="round"/>' },
+  { nome: 'Rosa', cor: '#FF7EB6', forma: '<path d="M20 3L25 15L38 15L27.5 23L31.5 36L20 28L8.5 36L12.5 23L2 15L15 15Z" stroke-linejoin="round"/>' },
+  { nome: 'Pérola', cor: '#F4F1EA', forma: '<path d="M14 4H26V14H36V26H26V36H14V26H4V14H14Z" stroke-linejoin="round"/>' }
+];
+const gemaSvg = g => `<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="${GEMAS[g].cor}" stroke="#121538" stroke-width="3">${GEMAS[g].forma}</g><path d="M13 12Q17 8 22 9" fill="none" stroke="#ffffffcc" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+let girando = false, ultimos = [];
+
+const slots = Array.from({ length: 5 }, (_, i) => h('div', { class: 'diam-slot', 'data-i': i, role: 'img', 'aria-label': 'Gema escondida' }, h('span', { class: 'diam-verso', 'aria-hidden': 'true' }, '?'), h('span', { class: 'diam-face' })));
+const mesa = h('div', { class: 'diam-mesa' }, slots);
+const classeEl = h('div', { class: 'diam-classe', 'aria-live': 'polite' }, 'Cinco gemas, sete tipos');
+const tabelaEl = h('div', { class: 'diam-tab', role: 'list', 'aria-label': 'Tabela de prêmios' }, TAB.slice().reverse().map(c => h('div', { class: 'diam-lin' + (c.mult ? '' : ' vazio'), role: 'listitem', 'data-id': c.id }, h('span', null, c.nome), h('i', null, fmt.pct(c.p * 100, c.p < 0.001 ? 3 : 2)), h('b', null, c.mult ? multC(c.mult) : '—'))));
+const pGanharEl = h('b'), maiorEl = h('b'), ultimoEl = h('b');
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos resultados' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Dois pares ou mais pagam prêmio.');
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: abrir });
+const { palco, aposta } = P.montarJogo('diamantes', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Chance de prêmio', pGanharEl), numeroEl('Maior prêmio', maiorEl), numeroEl('Último', ultimoEl)), mesa, classeEl, tabelaEl, historico, status],
+  botoes: [btn], regras: regras()
+});
+function regras() {
+  const lin = TAB.slice().reverse().map(c => [c.nome, fmt.pct(c.p * 100, c.p < 0.001 ? 3 : 2), c.mult ? multC(c.mult) : 'sem prêmio']);
+  return `<div class="estrutura-regras"><p>Cinco gemas são reveladas, uma de cada vez. Cada gema pode ser de sete tipos, e o prêmio depende de quantas se repetem: dois pares, trinca, full house (uma trinca e um par), quadra ou cinco iguais. Um par só e todas diferentes não pagam.</p>
+  ${P.tabelaRegras(['Combinação', 'Chance', 'Prêmio'], lin)}
+  <p>Retorno médio calculado pela tabela: ${fmt.pctT(MAT.diamRtp(TAB) * 100)}.</p>
+  <h3>Sorteio</h3><p>As cinco gemas são sorteadas com o gerador seguro do navegador quando você aperta o botão, e já estão definidas antes de a primeira ser mostrada. Elas aparecem sempre no mesmo ritmo; ver duas iguais no começo não muda a chance das próximas, que já estavam sorteadas.</p></div>`;
+}
+async function abrir() {
+  if (girando) return;
+  const ap = aposta.valor(), s = SORT.diamantes(), cat = CATS[s.classe], pg = pagar(ap, cat.mult);
+  const id = Eco.apostar('diamantes', ap, {});
+  if (!id) return;
+  Eco.decidir(id, pg, { gemas: s.gemas, classe: s.classe, mult: cat.mult });
+  girando = true; atualizar(); status.textContent = 'Revelando…'; classeEl.textContent = '…'; classeEl.className = 'diam-classe';
+  slots.forEach(el => { el.classList.remove('aberta', 'par', 'sai'); el.setAttribute('aria-label', 'Gema escondida'); el.lastChild.innerHTML = ''; }); tabelaEl.querySelectorAll('.atual').forEach(x => x.classList.remove('atual'));
+  const reduz = P.reduzMovimento();
+  for (let i = 0; i < 5; i++) {
+    if (!reduz) await esperar(i === 0 ? 350 : 520);
+    const g = s.gemas[i]; slots[i].lastChild.innerHTML = gemaSvg(g); slots[i].classList.add('aberta'); slots[i].setAttribute('aria-label', GEMAS[g].nome);
+    Som.tocar('gema', i * 2); Som.vibrar(10);
+    /* a tensão só reflete o que já está na mesa */
+    const cont = {}; s.gemas.slice(0, i + 1).forEach(x => { cont[x] = (cont[x] || 0) + 1; }); const maior = Math.max(...Object.values(cont));
+    UI.tensao(maior >= 3 ? 2 : maior === 2 ? 1 : 0);
+  }
+  if (!reduz) await esperar(450);
+  UI.tensao(0);
+  const cont = {}; s.gemas.forEach(x => { cont[x] = (cont[x] || 0) + 1; });
+  slots.forEach((el, i) => { if (cont[s.gemas[i]] > 1) el.classList.add('par'); });
+  const res = Eco.encerrar(id); girando = false;
+  classeEl.textContent = cat.mult ? `${cat.nome}! ${multC(cat.mult)}` : cat.nome; classeEl.className = 'diam-classe ' + (cat.mult ? 'bom' : 'ruim');
+  tabelaEl.querySelector(`[data-id="${cat.id}"]`).classList.add('atual');
+  ultimos.unshift({ g: s.gemas, ok: !!cat.mult }); ultimos = ultimos.slice(0, 8);
+  historico.replaceChildren(...ultimos.map(x => h('span', { class: 'bolinha ' + (x.ok ? 's3' : 's5'), role: 'listitem' }, x.g.map(k => ['●', '■', '▲', '◆', '⬢', '★', '✚'][k]).join(''))));
+  ultimoEl.textContent = cat.mult ? multC(cat.mult) : '—';
+  status.textContent = cat.mult ? `${cat.nome}: ${multC(cat.mult)}. Você ganhou ${fmt.moedas(res.lucro)} moedas.` : `${cat.nome}. Sem prêmio desta vez.`;
+  UI.celebrar(res, palco); atualizar();
+}
+function atualizar() {
+  pGanharEl.textContent = fmt.pct(TAB.filter(c => c.mult).reduce((t, c) => t + c.p, 0) * 100, 1); maiorEl.textContent = multC(Math.max(...TAB.map(c => c.mult)));
+  aposta.travar(girando); btn.textContent = girando ? 'Revelando…' : `Abrir gemas · ${fmt.moedas(aposta.valor())}`; btn.disabled = girando;
+}
+aposta.aoMudar(atualizar);
+P.retomar('diamantes');
+atualizar();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Memória · Parque Sorte Certa</title>
+<meta name="description" content="Treino grátis: ache os pares de figuras.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Eco, UI, Som, fmt, clamp, esperar, concluirTreino, cartaoTreino, $$ } = P;
+if (!P.iniciar({ jogo: 'memoria' })) return;
+const LIM = P.Prem.TREINO_LIM, PARES = 6;
+const FRUTAS = [['🍎', 'Maçã'], ['🍌', 'Banana'], ['🍇', 'Uva'], ['🍓', 'Morango'], ['🍒', 'Cereja'], ['🍍', 'Abacaxi'], ['🥝', 'Kiwi'], ['🍉', 'Melancia'], ['🍋', 'Limão'], ['🥥', 'Coco'], ['🥭', 'Manga'], ['🍑', 'Pêssego']];
+let deck = [], abertas = [], achados = 0, jogadas = 0, travado = false, ativo = false;
+
+const grade = h('div', { class: 'mem-grade', role: 'group', 'aria-label': 'Cartas' });
+const jogadasEl = h('b', null, '0'), paresEl = h('b', null, `0 de ${PARES}`), melhorEl = h('b', null, '—');
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Treino grátis: sem aposta. Vire duas cartas por vez.');
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: novo }, 'Começar');
+const { palco } = P.montarJogo('memoria', { treino: true, palco: [h('div', { class: 'numeros' }, P.numeroEl('Jogadas', jogadasEl), P.numeroEl('Pares', paresEl), P.numeroEl('Seu melhor', melhorEl)), grade, status], botoes: [btn], regras: regras() });
+let melhor = 0;
+function regras() {
+  return `<div class="estrutura-regras"><p>Há ${PARES} pares de frutas escondidos em ${PARES * 2} cartas. Em cada jogada você vira duas cartas: se forem iguais, elas ficam abertas; se não, voltam a se esconder. Ache todos os pares com o menor número de jogadas.</p>
+  <h3>Pontos e moedas</h3><p>Com ${PARES} jogadas (sem erro nenhum) são 100 pontos; cada jogada a mais tira 7 pontos, até o mínimo de 10 pontos. A cada 5 pontos você ganha 1 moeda, até ${LIM.porRodada} por partida e ${LIM.porDia} por dia somando todos os treinos.</p>
+  <p>Treino grátis: não existe aposta, e o resultado depende só de você. Partidas coladas umas nas outras, ou em excesso no mesmo dia, rendem só um pouco de XP.</p></div>`;
+}
+function montar() {
+  const escolha = P.embaralha(FRUTAS.slice()).slice(0, PARES); deck = P.embaralha(escolha.concat(escolha).map(([e, n]) => ({ e, n, achada: false, aberta: false })));
+  grade.replaceChildren(...deck.map((c, i) => h('button', { type: 'button', class: 'mem-carta', 'data-i': i, 'aria-label': `Carta ${i + 1}, escondida`, onclick: () => virar(i) }, h('span', { class: 'mem-verso', 'aria-hidden': 'true' }, '✦'), h('span', { class: 'mem-face', 'aria-hidden': 'true' }, c.e))));
+}
+function atualizar() {
+  jogadasEl.textContent = String(jogadas); paresEl.textContent = `${achados} de ${PARES}`; melhorEl.textContent = melhor ? melhor + ' jogadas' : '—';
+  btn.textContent = ativo ? 'Jogando…' : jogadas ? 'Jogar de novo' : 'Começar'; btn.disabled = ativo;
+  $$('.mem-carta', grade).forEach((el, i) => { const c = deck[i]; el.classList.toggle('aberta', c.aberta || c.achada); el.classList.toggle('achada', c.achada); el.disabled = !ativo || c.achada; el.setAttribute('aria-label', c.aberta || c.achada ? `Carta ${i + 1}: ${c.n}` : `Carta ${i + 1}, escondida`); });
+}
+function novo() { montar(); abertas = []; achados = 0; jogadas = 0; travado = false; ativo = true; status.textContent = 'Vire duas cartas.'; Som.tocar('clique'); atualizar(); }
+async function virar(i) {
+  const c = deck[i]; if (!ativo || travado || c.aberta || c.achada) return;
+  c.aberta = true; abertas.push(i); Som.carta(); Som.vibrar(8); atualizar();
+  if (abertas.length < 2) return;
+  jogadas++; const [a, b] = abertas; abertas = [];
+  if (deck[a].e === deck[b].e) {
+    deck[a].achada = deck[b].achada = true; deck[a].aberta = deck[b].aberta = false; achados++; Som.tocar('gema', achados * 2); status.textContent = `${deck[a].n}! Par achado.`; atualizar();
+    if (achados === PARES) await terminar();
+  } else {
+    travado = true; status.textContent = 'Não são iguais.'; atualizar(); await esperar(750);
+    deck[a].aberta = deck[b].aberta = false; travado = false; Som.tocar('clique'); atualizar();
+  }
+}
+async function terminar() {
+  ativo = false; await esperar(500);
+  const pontos = clamp(100 - (jogadas - PARES) * 7, 10, 100), r = concluirTreino('memoria', pontos, { jogadas });
+  melhor = melhor ? Math.min(melhor, jogadas) : jogadas; status.textContent = r.texto;
+  grade.before(cartaoTreino(r.pontos, `${jogadas} ${jogadas === 1 ? 'jogada' : 'jogadas'} para achar os ${PARES} pares`, r.texto)); const velho = palco.querySelectorAll('.treino-res'); if (velho.length > 1) velho[0].remove();
+  if (r.res && r.res.moedas) UI.flutuar(grade, '+' + r.res.moedas, 'ganha'); atualizar();
+}
+btn.addEventListener('click', () => { palco.querySelectorAll('.treino-res').forEach(x => x.remove()); });
+montar(); atualizar();
+
+})();
+</script>
+</body>
+</html>

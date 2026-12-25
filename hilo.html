@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hilo · Parque Sorte Certa</title>
+<meta name="description" content="Maior ou menor? Acerte a próxima carta.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, esperar, $$ } = P;
+if (!P.iniciar({ jogo: 'hilo' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('hilo');
+const NAIPES = ['♠', '♥', '♦', '♣'], VERMELHOS = new Set(['♥', '♦']);
+const nome = r => (r <= 10 ? String(r) : { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r]);
+const nomeLongo = r => (r <= 10 ? String(r) : { 11: 'valete', 12: 'dama', 13: 'rei', 14: 'ás' }[r]);
+let rodada = null, ocupado = false;
+
+const acertosEl = h('b'), multEl = h('b'), retEl = h('b');
+const num = (rot, el) => h('div', { class: 'numero' }, h('small', null, rot), el);
+const carta = h('div', { class: 'carta-3d', 'aria-live': 'polite' });
+const mesa = h('div', { class: 'mesa-hilo' }, carta);
+const trilha = h('div', { class: 'trilha-cartas', role: 'list', 'aria-label': 'Cartas já abertas' });
+const btnAlta = h('button', { class: 'btn btn--verde btn--grande hilo-escolha', type: 'button', onclick: () => palpitar('alta') });
+const btnBaixa = h('button', { class: 'btn btn--tomate btn--grande hilo-escolha', type: 'button', onclick: () => palpitar('baixa') });
+const btnPula = h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: pular }, 'Pular carta, sem custo');
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, h('div', { class: 'numeros' }, num('Acertos', acertosEl), num('Multiplicador', multEl), num('Retirada', retEl)), mesa, h('div', { class: 'hilo-botoes' }, btnAlta, btnBaixa), h('div', { class: 'hilo-pula' }, btnPula), trilha, status);
+
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'hilo' });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+controles.append(h('section', { class: 'bilhete', 'aria-label': 'Opções da rodada' }, h('p', { class: 'dica' }, 'Carta igual conta como acerto nas duas opções.'), h('div', { class: 'acoes-jogo' }, btnPrincipal)));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const lin = []; for (let r = 2; r <= 14; r++) { const p = MAT.hiloProb(r); lin.push([nome(r), fmt.pct(p.alta * 100, 1), p.alta >= 0.9999 ? '—' : fmt.mult(RTP / p.alta), fmt.pct(p.baixa * 100, 1), p.baixa >= 0.9999 ? '—' : fmt.mult(RTP / p.baixa)]); }
+  return `<div class="estrutura-regras"><p>Você começa com uma carta aberta. Aposte se a próxima será maior ou igual, ou menor ou igual. Acertou: o multiplicador sobe e você pode continuar ou retirar. Errou: a aposta se perde.</p>
+  <p>As cartas valem de 2 a Ás (o Ás é a maior). Carta de mesmo valor conta como acerto nas duas opções. Cada carta é sorteada de forma independente, como num baralho novo.</p>
+  <h3>A conta</h3><p>O multiplicador acumulado é ${fmt.pctT(RTP * 100)} dividido pela chance de ter acertado todas as cartas até ali. Assim o retorno é ${fmt.pctT(RTP * 100)} em média, não importa quantas cartas você acerte.</p>
+  ${P.tabelaRegras(['Carta atual', 'Maior ou igual', 'Paga (1ª carta)', 'Menor ou igual', 'Paga (1ª carta)'], lin)}
+  <p>Pular a carta é grátis e não muda as suas chances.</p></div>`;
+}
+P.jogoTopo(app, 'hilo', { regras: regras() });
+
+const probs = () => MAT.hiloProb(rodada.atual);
+const totalSe = p => MAT.hiloTotal(rodada.ps.concat(p), RTP);
+const totalAgora = () => MAT.hiloTotal(rodada.ps, RTP);
+
+function cartaHTML(r, n) {
+  const cor = VERMELHOS.has(n) ? 'v' : 'p';
+  return `<span class="cf cf-${cor}"><span class="cf-canto">${nome(r)}<i>${n}</i></span><span class="cf-centro">${n}</span><span class="cf-canto cf-baixo">${nome(r)}<i>${n}</i></span></span>`;
+}
+function mostrarCarta(r, n, virar) {
+  carta.className = 'carta-3d' + (virar ? ' vira' : '');
+  carta.innerHTML = r ? cartaHTML(r, n) : '<span class="cf cf-verso"><b>?</b></span>';
+  carta.setAttribute('aria-label', r ? `Carta atual: ${nomeLongo(r)} de ${{ '♠': 'espadas', '♥': 'copas', '♦': 'ouros', '♣': 'paus' }[n]}` : 'Carta virada para baixo');
+}
+function minicarta(r, n, ok) { return h('span', { class: 'mini-carta ' + (VERMELHOS.has(n) ? 'v' : 'p') + (ok === false ? ' erro' : ''), role: 'listitem', html: `${nome(r)}<i>${n}</i>` }); }
+
+function comecar() {
+  if (ocupado) return;
+  const ap = aposta.valor(), r = SORT.hiloCarta(), n = P.sorteia(NAIPES);
+  const id = Eco.apostar('hilo', ap, { atual: r, naipe: n, ps: [], hist: [] });
+  if (!id) return;
+  rodada = { id, ap, atual: r, naipe: n, ps: [], hist: [], fim: false };
+  trilha.replaceChildren(); mostrarCarta(r, n, true); Som.tocar('clique');
+  status.textContent = 'A próxima carta será maior ou menor?'; atualizar();
+}
+async function palpitar(lado) {
+  if (!rodada || rodada.fim || ocupado) return;
+  const p = probs()[lado]; if (p >= 0.9999) return;
+  ocupado = true; atualizar();
+  const nova = SORT.hiloCarta(), naipe = P.sorteia(NAIPES), ant = { r: rodada.atual, n: rodada.naipe };
+  const acertou = lado === 'alta' ? nova >= ant.r : nova <= ant.r;
+  if (acertou) {
+    rodada.ps.push(p); rodada.hist.push([ant.r, ant.n]); rodada.atual = nova; rodada.naipe = naipe;
+    Eco.info(rodada.id, { atual: nova, naipe, ps: rodada.ps.slice(), hist: rodada.hist.slice() });
+  } else Eco.decidir(rodada.id, 0, { acertos: rodada.ps.length }); /* a derrota fica gravada antes da animação: fechar a página não desfaz */
+  trilha.append(minicarta(ant.r, ant.n, true)); trilha.scrollLeft = trilha.scrollWidth;
+  mostrarCarta(nova, naipe, true); Som.tocar(acertou ? 'gema' : 'bomba', rodada.ps.length);
+  await esperar(520);
+  if (!acertou) {
+    UI.tensao(0); rodada.fim = true; rodada.perdeu = true; carta.classList.add('errou'); Som.vibrar([90, 40, 140]); palco.classList.add('treme'); setTimeout(() => palco.classList.remove('treme'), 480); UI.tremer(palco, 2); UI.clarao('#FF4D3D', 320);
+    const res = Eco.encerrar(rodada.id);
+    status.textContent = `Saiu ${nomeLongo(nova)}. Não foi dessa vez, a aposta se perdeu.`; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', `Saiu ${nome(nova)}`); UI.celebrar(res, palco);
+  } else {
+    /* a tensão acompanha o que está em jogo (a sequência de acertos), não uma chance maior de errar */
+    UI.tensao(rodada.ps.length >= 8 ? 3 : rodada.ps.length >= 5 ? 2 : rodada.ps.length >= 3 ? 1 : 0);
+    Som.vibrar(14); status.textContent = nova === ant.r ? `Carta igual (${nomeLongo(nova)}): conta como acerto!` : `Acertou! Saiu ${nomeLongo(nova)}.`;
+  }
+  ocupado = false; atualizar();
+}
+function pular() {
+  if (!rodada || rodada.fim || ocupado) return;
+  const nova = SORT.hiloCarta(), naipe = P.sorteia(NAIPES);
+  trilha.append(minicarta(rodada.atual, rodada.naipe, null)); trilha.scrollLeft = trilha.scrollWidth;
+  rodada.atual = nova; rodada.naipe = naipe; Eco.info(rodada.id, { atual: nova, naipe });
+  mostrarCarta(nova, naipe, true); Som.tocar('pop'); status.textContent = 'Carta trocada, sem custo.'; atualizar();
+}
+function retirar() {
+  if (!rodada || rodada.fim || !rodada.ps.length || ocupado) return;
+  UI.tensao(0); const m = totalAgora(), pg = pagar(rodada.ap, m); rodada.fim = true;
+  Eco.decidir(rodada.id, pg, { acertos: rodada.ps.length }); const res = Eco.encerrar(rodada.id);
+  status.textContent = `Você retirou ${fmt.moedas(pg)} moedas.`; UI.carimbo(palco, '+' + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', `${fmt.mult(m)} · ${rodada.ps.length} ${rodada.ps.length === 1 ? 'acerto' : 'acertos'}`);
+  UI.celebrar(res, palco); atualizar();
+}
+function acaoPrincipal() { if (!rodada || rodada.fim) comecar(); else retirar(); }
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), g = r ? r.ps.length : 0;
+  acertosEl.textContent = String(g);
+  if (r && r.perdeu) { multEl.textContent = '0×'; retEl.textContent = '0'; } else { multEl.textContent = g ? fmt.mult(totalAgora()) : '1×'; retEl.textContent = g ? fmt.moedas(pagar(r.ap, totalAgora())) : '—'; }
+  multEl.parentNode.classList.toggle('ruim', !!(r && r.perdeu)); multEl.parentNode.classList.toggle('bom', !!(r && r.fim && !r.perdeu && g));
+  aposta.travar(ativa);
+  [[btnAlta, 'alta', 'Maior ou igual', '▲'], [btnBaixa, 'baixa', 'Menor ou igual', '▼']].forEach(([b, lado, rot, seta]) => {
+    if (!ativa) { b.innerHTML = `<span>${seta} ${rot}</span>`; b.disabled = true; return; }
+    const p = probs()[lado], livre = p >= 0.9999;
+    b.innerHTML = `<span>${seta} ${rot}</span><small>${livre ? 'sem risco, não paga' : fmt.mult(totalSe(p)) + ' · ' + fmt.pct(p * 100, 1)}</small>`; b.disabled = ocupado || livre;
+  });
+  btnPula.disabled = !ativa || ocupado; btnPula.hidden = !ativa;
+  let rot, cls = 'verde', desab = false;
+  if (!ativa) rot = `Apostar ${fmt.moedas(aposta.valor())}`; else if (!g) { rot = 'Faça seu primeiro palpite'; cls = 'papel'; desab = true; } else { rot = `Retirar ${fmt.moedas(pagar(r.ap, totalAgora()))}`; cls = 'mostarda'; desab = ocupado; }
+  btnPrincipal.textContent = rot; btnPrincipal.className = `btn btn--${cls} btn--grande btn--cheio`; btnPrincipal.disabled = desab;
+}
+aposta.aoMudar(atualizar);
+
+const aberta = P.retomar('hilo')[0];
+if (aberta) {
+  const i = aberta.info; rodada = { id: aberta.id, ap: aberta.ap, atual: i.atual, naipe: i.naipe, ps: (i.ps || []).slice(), hist: (i.hist || []).slice(), fim: false };
+  aposta.definir(aberta.ap); mostrarCarta(rodada.atual, rodada.naipe, false); rodada.hist.forEach(([r, n]) => trilha.append(minicarta(r, n, true)));
+  status.textContent = 'Sua rodada continua de onde parou.';
+} else { mostrarCarta(null); status.textContent = 'Escolha a aposta e abra a primeira carta.'; }
+atualizar();
+
+})();
+</script>
+</body>
+</html>

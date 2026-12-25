@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mira · Parque Sorte Certa</title>
+<meta name="description" content="Escolha o alvo e veja se o resultado passa dele.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, clamp, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'mira' })) return;
+const RTP = rtpDe('mira'), MIN = 1.01, MAXA = 1000, LOGMAX = Math.log(MAXA);
+let alvo = 2, atirando = false, ultimos = [];
+const r2 = v => Math.round(v * 100) / 100, pos = v => clamp(Math.log(Math.max(1, v)) / LOGMAX, 0, 1);
+
+const grande = h('div', { class: 'mira-num', 'aria-live': 'polite' }, '1,00×');
+const bandeira = h('div', { class: 'mira-bandeira' }, h('b'), h('i'));
+const marca = h('div', { class: 'mira-marca', hidden: true }, h('span'));
+const regua = h('div', { class: 'mira-regua' }, h('div', { class: 'mira-ate' }), bandeira, marca, [1, 2, 5, 10, 100, 1000].map(n => h('span', { class: 'mira-tique', style: { left: pos(n) * 100 + '%' } }, n >= 1000 ? '1000' : String(n))));
+const chanceEl = h('b'), premioEl = h('b'), ganhoEl = h('b');
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos resultados' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha o alvo e atire.');
+const slider = h('input', { type: 'range', class: 'dado-slider', min: '0', max: '1000', step: '1', 'aria-label': 'Alvo, em escala que cresce rápido' });
+const campo = h('input', { class: 'dado-campo', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Alvo em multiplicador' });
+const chips = h('div', { class: 'seg', role: 'group', 'aria-label': 'Alvos rápidos' }, [1.5, 2, 3, 5, 10, 25, 100].map(v => h('button', { type: 'button', 'data-v': v, onclick: () => definir(v) }, multC(v))));
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: atirar });
+const { palco, aposta } = P.montarJogo('mira', {
+  palco: [grande, regua, h('div', { class: 'numeros' }, numeroEl('Chance', chanceEl), numeroEl('Prêmio', premioEl), numeroEl('Ganho', ganhoEl)),
+    h('div', { class: 'dado-controle' }, slider, h('span', { class: 'dado-campo-wrap' }, campo, h('i', null, '×'))), chips, historico, status],
+  botoes: [btn], regras: regras()
+});
+
+function regras() {
+  const lin = [1.5, 2, 5, 10, 100, 1000].map(a => [multC(a), fmt.pct(MAT.miraProb(a, RTP) * 100, a >= 100 ? 2 : 1), `${fmt.moedas(pagar(100, a))} para cada 1 apostada`]);
+  return `<div class="estrutura-regras"><p>Escolha um alvo de ${multC(MIN)} a ${multC(MAXA)}. A mira sorteia um número. Se o número chegar ao seu alvo ou passar dele, você ganha o valor do alvo vezes a aposta. Se ficar abaixo, a aposta se perde.</p>
+  <h3>A conta</h3><p>A chance de o número chegar a um alvo é ${fmt.pctT(RTP * 100)} dividido pelo alvo. Como o prêmio é o próprio alvo, o retorno médio é ${fmt.pctT(RTP * 100)} em qualquer alvo.</p>
+  ${P.tabelaRegras(['Alvo', 'Chance', 'Prêmio'], lin)}
+  <h3>Sorteio</h3><p>O número é sorteado com o gerador seguro do navegador, na hora em que você atira, e o resultado já está definido antes da animação. É a mesma distribuição do jogo Foguete: números baixos saem muito, números altos saem de vez em quando.</p></div>`;
+}
+
+function definir(v) {
+  if (atirando) return;
+  alvo = clamp(r2(v), MIN, MAXA); Som.tocar('tick', 2); atualizar();
+}
+slider.addEventListener('input', () => definir(Math.exp(Number(slider.value) / 1000 * LOGMAX)));
+campo.addEventListener('change', () => { const n = parseFloat(String(campo.value).replace(',', '.')); if (isFinite(n)) definir(n); else atualizar(); });
+campo.addEventListener('focus', () => campo.select());
+
+async function atirar() {
+  if (atirando) return;
+  const ap = aposta.valor(), R = SORT.mira(RTP), venceu = R >= alvo, pg = venceu ? pagar(ap, alvo) : 0;
+  const id = Eco.apostar('mira', ap, { alvo });
+  if (!id) return;
+  Eco.decidir(id, pg, { R, alvo });
+  atirando = true; atualizar(); status.textContent = 'Atirando…'; grande.className = 'mira-num sobe'; marca.hidden = false; regua.querySelector('.mira-ate').style.width = '0%'; bandeira.classList.remove('passou');
+  const dur = P.reduzMovimento() ? 0 : 1500;
+  if (dur) {
+    const t0 = performance.now(); let passou = false;
+    while (true) {
+      const k = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - k, 3), v = Math.pow(Math.max(R, 1), e);
+      grande.textContent = fmt.mult(v); marca.style.left = pos(v) * 100 + '%'; regua.querySelector('.mira-ate').style.width = pos(v) * 100 + '%';
+      Som.risca(e);
+      if (!passou && v >= alvo) { passou = true; bandeira.classList.add('passou'); Som.tocar('gema', 3); Som.vibrar(12); }
+      UI.tensao(k > 0.55 && !passou && pos(v) > pos(alvo) * 0.8 ? 1 : 0);
+      if (k >= 1) break; await esperar(40);
+    }
+  }
+  UI.tensao(0);
+  grande.textContent = fmt.mult(R); grande.className = 'mira-num ' + (venceu ? 'bom' : 'ruim'); marca.style.left = pos(R) * 100 + '%'; regua.querySelector('.mira-ate').style.width = pos(R) * 100 + '%';
+  if (venceu) bandeira.classList.add('passou');
+  const res = Eco.encerrar(id); atirando = false;
+  ultimos.unshift({ R, ok: venceu }); ultimos = ultimos.slice(0, 12);
+  historico.replaceChildren(...ultimos.map(x => h('span', { class: 'bolinha ' + (x.ok ? 's3' : 's5'), role: 'listitem', title: x.ok ? 'Chegou ao alvo' : 'Ficou abaixo' }, fmt.mult(x.R))));
+  status.textContent = venceu ? `Saiu ${fmt.mult(R)}, no alvo de ${multC(alvo)}. Você ganhou ${fmt.moedas(res.lucro)} moedas.` : `Saiu ${fmt.mult(R)}, abaixo de ${multC(alvo)}. Aposta perdida.`;
+  UI.celebrar(res, palco); atualizar();
+}
+
+function atualizar() {
+  const p = MAT.miraProb(alvo, RTP), ap = aposta.valor();
+  slider.value = String(Math.round(Math.log(Math.max(1, alvo)) / LOGMAX * 1000)); slider.style.setProperty('--p', (Math.log(alvo) / LOGMAX * 100) + '%'); campo.value = String(alvo).replace('.', ',');
+  chanceEl.textContent = fmt.pct(p * 100, p < 0.01 ? 3 : 2); premioEl.textContent = multC(alvo); ganhoEl.textContent = fmt.moedas(pagar(ap, alvo));
+  bandeira.style.left = pos(alvo) * 100 + '%'; bandeira.firstChild.textContent = multC(alvo);
+  $$('button', chips).forEach(b => { b.disabled = atirando; b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.v) - alvo) < 0.005)); });
+  slider.disabled = campo.disabled = atirando; aposta.travar(atirando);
+  btn.textContent = atirando ? 'Atirando…' : `Atirar · ${fmt.moedas(ap)} no alvo ${multC(alvo)}`; btn.disabled = atirando;
+}
+aposta.aoMudar(atualizar);
+P.retomar('mira');
+atualizar();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fruteira · Parque Sorte Certa</title>
+<meta name="description" content="Gire os três rolos e ache frutas iguais.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'fruteira' })) return;
+const RTP = rtpDe('fruteira'), SIM = MAT.FRUTEIRA_SIMBOLOS, TAB = MAT.fruteiraTabela(RTP), ALT = 88;
+const por = id => SIM.find(s => s.id === id);
+const plural = n => (n.endsWith('ão') ? n.slice(0, -2) + 'ões' : n + 's');
+let girando = false, ultimos = [], rolos = [];
+
+const rolosEl = [0, 1, 2].map(() => { const fita = h('div', { class: 'rolo-fita' }); const el = h('div', { class: 'rolo' }, fita); rolos.push(fita); return el; });
+const maquina = h('div', { class: 'fruteira-maquina' }, h('div', { class: 'fruteira-rolos' }, rolosEl, h('i', { class: 'fruteira-linha', 'aria-hidden': 'true' })), h('div', { class: 'fruteira-luzes', 'aria-hidden': 'true' }, Array.from({ length: 14 }, () => h('i'))));
+const premioEl = h('b'), chanceEl = h('b'), ultimoEl = h('b');
+const tabela = h('div', { class: 'tabela-mult fruta-tab', 'aria-label': 'Prêmio de cada fruta' }, SIM.slice().sort((a, b) => a.mult - b.mult).map(s => h('span', { 'data-id': s.id }, `${s.emoji} ${multC(s.mult)}`)));
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos resultados' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Três frutas iguais pagam o prêmio da fruta.');
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: girar });
+const { palco, aposta } = P.montarJogo('fruteira', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Chance de prêmio', chanceEl), numeroEl('Maior prêmio', premioEl), numeroEl('Último', ultimoEl)), maquina, tabela, historico, status],
+  botoes: [btn], regras: regras()
+});
+
+function regras() {
+  const lin = TAB.itens.slice().sort((a, b) => a.mult - b.mult).map(s => [`${s.emoji} ${s.nome}`, multC(s.mult), fmt.pct(s.p * 100, s.p < 0.001 ? 3 : 2)]);
+  return `<div class="estrutura-regras"><p>Gire os três rolos. Se aparecerem três frutas iguais, você ganha o prêmio da fruta vezes a aposta. Qualquer outra combinação não paga.</p>
+  ${P.tabelaRegras(['Fruta', 'Prêmio', 'Chance'], lin)}
+  <p>Chance total de ganhar algo: ${fmt.pct(TAB.pGanhar * 100, 2)}. O retorno médio calculado pela tabela é ${fmt.pctT(MAT.fruteiraRtp(TAB) * 100)}.</p>
+  <h3>Sorteio</h3><p>O resultado é sorteado com o gerador seguro do navegador quando você gira, e já está definido antes de os rolos começarem a andar. A ordem em que os rolos param é só animação: o rolo da direita não é mais ou menos sortudo do que os outros.</p></div>`;
+}
+const cel = id => h('div', { class: 'rolo-cel', 'aria-hidden': 'true' }, por(id).emoji);
+function preencher(r, final) { rolos[r].replaceChildren(...[final].map(cel)); rolos[r].style.transition = 'none'; rolos[r].style.transform = 'translateY(0)'; }
+async function girar() {
+  if (girando) return;
+  const ap = aposta.valor(), s = SORT.fruteira(RTP), venceu = !!s.ganho, mult = venceu ? s.ganho.mult : 0, pg = venceu ? pagar(ap, mult) : 0;
+  const id = Eco.apostar('fruteira', ap, {});
+  if (!id) return;
+  Eco.decidir(id, pg, { rolos: s.rolos, mult });
+  girando = true; atualizar(); status.textContent = 'Girando…'; maquina.classList.add('gira'); tabela.querySelectorAll('span').forEach(x => x.classList.remove('atual'));
+  const reduz = P.reduzMovimento(), ids = SIM.map(x => x.id);
+  const paradas = reduz ? [0, 0, 0] : [1250, 1850, 2550];
+  await Promise.all(rolos.map(async (fita, r) => {
+    if (reduz) { preencher(r, s.rolos[r]); return; }
+    const n = 16 + r * 6, seq = Array.from({ length: n }, () => P.sorteia(ids)); seq.push(s.rolos[r]);
+    fita.replaceChildren(...seq.map(cel)); fita.style.transition = 'none'; fita.style.transform = 'translateY(0)'; void fita.offsetWidth;
+    fita.style.transition = `transform ${paradas[r]}ms cubic-bezier(.12,.7,.15,1)`; fita.style.transform = `translateY(${-(seq.length - 1) * ALT}px)`;
+    let ant = -1; const t0 = performance.now();
+    while (performance.now() - t0 < paradas[r]) { await esperar(50); const m = new DOMMatrixReadOnly(getComputedStyle(fita).transform), i = Math.floor(-m.m42 / ALT); if (i !== ant) { ant = i; if (r === 0 || i % 2 === 0) Som.tocar('giro', (i + r * 3) % 12); } }
+    Som.clack(4 + r * 3); rolosEl[r].classList.add('parou');
+    /* depois que o segundo rolo para, só dá para saber se os dois primeiros combinam: a tensão reflete isso e nada mais */
+    if (r === 1 && s.rolos[0] === s.rolos[1]) { Som.tocar('gema', 2); rolosEl[0].classList.add('par'); rolosEl[1].classList.add('par'); UI.tensao(2); }
+  }));
+  UI.tensao(0); rolosEl.forEach(x => x.classList.remove('parou', 'par')); maquina.classList.remove('gira');
+  const res = Eco.encerrar(id); girando = false;
+  ultimos.unshift(s.rolos); ultimos = ultimos.slice(0, 8);
+  historico.replaceChildren(...ultimos.map(r3 => h('span', { class: 'bolinha', role: 'listitem', style: { background: r3[0] === r3[1] && r3[1] === r3[2] ? 'var(--mostarda)' : '#fff' } }, r3.map(x => por(x).emoji).join(''))));
+  ultimoEl.textContent = venceu ? multC(mult) : '—';
+  if (venceu) { rolosEl.forEach(x => x.classList.add('ganha')); tabela.querySelector(`[data-id="${s.ganho.id}"]`).classList.add('atual'); setTimeout(() => rolosEl.forEach(x => x.classList.remove('ganha')), 2200); }
+  status.textContent = venceu ? `Três ${plural(s.ganho.nome.toLowerCase())}! ${multC(mult)}: você ganhou ${fmt.moedas(res.lucro)} moedas.` : 'Frutas diferentes. Sem prêmio desta vez.';
+  UI.celebrar(res, palco); atualizar();
+}
+
+function atualizar() {
+  chanceEl.textContent = fmt.pct(TAB.pGanhar * 100, 1); premioEl.textContent = multC(Math.max(...SIM.map(x => x.mult)));
+  aposta.travar(girando); btn.textContent = girando ? 'Girando…' : `Girar · ${fmt.moedas(aposta.valor())}`; btn.disabled = girando;
+}
+aposta.aoMudar(atualizar);
+['cereja', 'sete', 'sino'].forEach((id, r) => preencher(r, id));
+P.retomar('fruteira');
+atualizar();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bastidores · Parque Sorte Certa</title>
+<meta name="description" content="Painel do administrador.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, A, RTP_PADRAO, JOGOS, ORDEM_JOGOS, ORDEM_MESAS, ORDEM_SALAS, MAT, Nuvem, UI, fmt } = P;
+if (!P.iniciar({ pagina: 'painel' })) return;
+const app = document.getElementById('app'), adm = Nuvem.adm;
+app.append(h('div', { class: 'premios-topo' }, h('h1', null, 'Bastidores'), h('p', null, 'Painel de quem cuida do parque.')));
+const raiz = h('div', { class: 'pn' }); app.append(raiz);
+
+/* ---------- utilidades ---------- */
+const nomeDe = id => (JOGOS[id] && JOGOS[id].nome) || ({ index: 'Início', premios: 'Prêmios', perfil: 'Perfil', placar: 'Placar', salas: 'Ao vivo', painel: 'Bastidores' })[id] || id || '—';
+const quando = ms => {
+  if (!ms) return 'nunca'; const d = Math.max(0, D.agora - ms), min = Math.floor(d / 60000);
+  if (min < 1) return 'agora'; if (min < 60) return `há ${min} min`; if (min < 1440) return `há ${Math.floor(min / 60)} h`; if (min < 43200) return `há ${Math.floor(min / 1440)} d`;
+  return new Date(ms).toLocaleDateString('pt-BR');
+};
+const cartao = (titulo, ...filhos) => h('section', { class: 'bilhete conta-cartao pn-cartao' }, titulo ? h('h2', null, titulo) : null, ...filhos);
+const aviso = (txt, cls) => h('p', { class: 'pn-aviso ' + (cls || '') }, txt);
+const erroTxt = e => (e && e.status === 401) || (e && e.status === 403) ? 'O servidor recusou a leitura. Confira se as regras do banco foram publicadas e se esta conta está em admins (veja o LEIA-ME).' : Nuvem.erroAmigavel(e);
+async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); UI.toast(ok || 'Copiado.', 'ok'); } catch (e) { UI.toast('Não consegui copiar. Selecione e copie à mão.', 'ok'); } }
+function planilha(nome, linhas) {
+  const seguro = c => { let t = String(c == null ? '' : c); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const blob = new Blob(['\ufeff' + linhas.map(l => l.map(seguro).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: nome }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ---------- dados ---------- */
+const D = { lista: [], online: [], mod: {}, cfg: {}, hist: [], agora: 0, carregado: false };
+function norm(j) {
+  const r = j.resumo || {}, pega = (k, pad) => (r[k] != null ? r[k] : j[k] != null ? j[k] : pad);
+  return { uid: j.uid, nome: j.nome || '?', id: String(j.id || ''), criado: j.criado || 0, nivel: pega('nivel', 1), xp: pega('xp', 0), saldo: pega('saldo', 0), avatar: pega('avatar', '🎠'), rod: pega('rod', 0), ap: pega('ap', 0), pg: pega('pg', 0), pj: pega('pj', {}) || {}, ult: pega('ult', j.criado || 0) };
+}
+async function carregar() {
+  const [js, on, mod, cfg, hist] = await Promise.all([adm.jogadores(), adm.online().catch(() => []), adm.moderacao().catch(() => ({})), adm.config().catch(() => ({})), adm.historico().catch(() => [])]);
+  D.lista = js.map(norm); D.online = on; D.mod = mod || {}; D.cfg = cfg || {}; D.hist = hist; D.agora = Nuvem.agoraServidor(); D.carregado = true;
+}
+const suspensa = uid => !!(D.mod[uid] && D.mod[uid].banido);
+
+/* ---------- abertura: quem pode entrar ---------- */
+async function abrir() {
+  raiz.replaceChildren();
+  if (!Nuvem.configurada()) { raiz.append(cartao('Contas ainda não ligadas', h('p', null, 'Para usar o painel, ligue o seu projeto do Firebase no arquivo ajustes.js (o passo a passo está no LEIA-ME) e volte aqui.'), h('a', { class: 'btn btn--papel', href: 'index.html' }, 'Voltar ao parque'))); return; }
+  if (!Nuvem.logado()) { raiz.append(cartao('Entre com a sua conta', h('p', null, 'O painel só abre para contas de administrador. Entre com a sua conta de jogador e volte aqui.'), h('a', { class: 'btn btn--verde', href: 'entrar.html?voltar=painel.html' }, 'Entrar'))); return; }
+  const espera = aviso('Conferindo a sua permissão…'); raiz.append(espera);
+  let eAdmin = false; try { eAdmin = await adm.souAdmin(); } catch (e) { eAdmin = false; }
+  espera.remove();
+  if (!eAdmin) {
+    const uid = Nuvem.conta().uid;
+    raiz.append(cartao('Esta conta não é de administrador',
+      h('p', null, 'Para liberar o painel, abra o Firebase Console, entre em Realtime Database › Dados e crie o caminho abaixo com o valor true:'),
+      h('p', { class: 'pn-codigo' }, 'admins / ', h('b', null, uid), ' = true'),
+      h('div', { class: 'acoes' }, h('button', { class: 'btn btn--mostarda', type: 'button', onclick: () => copiar(uid, 'Código copiado.') }, 'Copiar o meu código'), h('button', { class: 'btn btn--papel', type: 'button', onclick: abrir }, 'Já fiz, tentar de novo')),
+      h('p', { class: 'dica' }, 'Se já fez isso e continua aparecendo, confira se as regras do banco foram publicadas (arquivo regras-firebase.json).')));
+    return;
+  }
+  const carga = aviso('Carregando os dados do parque…'); raiz.append(carga);
+  try { await carregar(); } catch (e) { carga.remove(); raiz.append(cartao('Não consegui carregar', h('p', null, erroTxt(e)), h('button', { class: 'btn btn--verde', type: 'button', onclick: abrir }, 'Tentar de novo'))); return; }
+  carga.remove(); montar();
+}
+
+/* ---------- estrutura com abas ---------- */
+const ABAS = [['resumo', 'Resumo'], ['jogadores', 'Jogadores'], ['salas', 'Salas'], ['jogos', 'Jogos'], ['avisos', 'Avisos']];
+let aba = (ABAS.find(a => a[0] === location.hash.slice(1)) || ABAS[0])[0], filtro = '', ordem = 'xp', mostrarTodos = false;
+let corpo, barra;
+function montar() {
+  raiz.replaceChildren();
+  barra = h('div', { class: 'pn-abas', role: 'tablist', 'aria-label': 'Seções do painel' });
+  ABAS.forEach(([k, nome]) => barra.append(h('button', { type: 'button', role: 'tab', id: 'aba-' + k, 'aria-selected': String(k === aba), 'aria-controls': 'pn-corpo', onclick: () => trocar(k) }, nome)));
+  barra.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; const i = ABAS.findIndex(a => a[0] === aba), j = (i + (e.key === 'ArrowRight' ? 1 : ABAS.length - 1)) % ABAS.length; trocar(ABAS[j][0]); document.getElementById('aba-' + ABAS[j][0]).focus();
+  });
+  corpo = h('div', { id: 'pn-corpo', role: 'tabpanel', class: 'pn-corpo', tabindex: '0' });
+  raiz.append(barra, h('div', { class: 'pn-atualiza' }, h('span', { id: 'pn-hora' }), h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: atualizar }, 'Atualizar')), corpo);
+  pintar();
+}
+function trocar(k) { aba = k; try { history.replaceState(null, '', '#' + k); } catch (e) { /* ok */ } [...barra.children].forEach(b => b.setAttribute('aria-selected', String(b.id === 'aba-' + k))); pintar(); }
+async function atualizar() {
+  const hora = document.getElementById('pn-hora'); hora.textContent = 'Atualizando…';
+  try { await carregar(); pintar(); } catch (e) { UI.toast(erroTxt(e), 'ok'); hora.textContent = 'Não deu para atualizar.'; }
+}
+function pintar() {
+  document.getElementById('pn-hora').textContent = 'Dados de ' + new Date(D.agora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  corpo.setAttribute('aria-labelledby', 'aba-' + aba);
+  corpo.replaceChildren(...({ resumo: abaResumo, jogadores: abaJogadores, salas: abaSalas, jogos: abaJogos, avisos: abaAvisos })[aba]());
+}
+
+/* ---------- Resumo ---------- */
+const tile = (rot, val, nota) => h('div', { class: 'pn-tile' }, h('span', { class: 'pn-rot' }, rot), h('b', { class: 'pn-val num' }, val), nota ? h('small', null, nota) : null);
+function abaResumo() {
+  const L = D.lista, n24 = L.filter(j => j.criado && D.agora - j.criado < 864e5).length, n7 = L.filter(j => j.criado && D.agora - j.criado < 7 * 864e5).length;
+  const susp = L.filter(j => suspensa(j.uid)).length, saldo = L.reduce((a, j) => a + (Number(j.saldo) || 0), 0);
+  const ap = L.reduce((a, j) => a + (Number(j.ap) || 0), 0), pg = L.reduce((a, j) => a + (Number(j.pg) || 0), 0), rod = L.reduce((a, j) => a + (Number(j.rod) || 0), 0);
+  const porPag = {}; D.online.forEach(o => { const k = o.p || ''; porPag[k] = (porPag[k] || 0) + 1; });
+  const onl = Object.entries(porPag).sort((a, b) => b[1] - a[1]);
+  const top = L.slice().sort((a, b) => b.xp - a.xp).slice(0, 5);
+  return [
+    h('div', { class: 'pn-tiles' }, tile('Contas', fmt.num(L.length), `${n24} nas últimas 24 h · ${n7} em 7 dias`), tile('Online agora', fmt.num(D.online.length), 'vistos no último minuto'), tile('Suspensas', fmt.num(susp)),
+      tile('Moedas nas carteiras', fmt.moedas(saldo), 'soma de todas as contas'), tile('Rodadas jogadas', fmt.num(rod)), tile('Retorno observado', ap ? fmt.pct(pg / ap * 100, 1) : '—', 'pago ÷ apostado, em todas as contas')),
+    cartao('Quem está onde', onl.length ? h('ul', { class: 'pn-chips' }, ...onl.map(([k, q]) => h('li', null, h('b', null, nomeDe(k)), ' ', h('span', { class: 'num' }, q)))) : aviso('Ninguém online neste minuto.')),
+    cartao('Maiores níveis', top.length ? h('ol', { class: 'pn-top' }, ...top.map(j => h('li', null, h('span', null, j.avatar + ' ' + j.nome), h('b', { class: 'num' }, 'nível ' + j.nivel)))) : aviso('Ainda não há contas.')),
+    aviso('Os números vêm do que cada aparelho envia. Eles servem para acompanhar o parque, mas não são à prova de adulteração.', 'dica')
+  ];
+}
+
+/* ---------- Jogadores ---------- */
+function abaJogadores() {
+  const lista = h('div', { class: 'pn-lista', role: 'list' }), cont = h('p', { class: 'pn-conta', 'aria-live': 'polite' });
+  const busca = h('input', { type: 'search', class: 'campo-texto', placeholder: 'Buscar por nome ou ID', 'aria-label': 'Buscar jogador por nome ou ID', autocomplete: 'off', value: filtro });
+  const sel = h('select', { class: 'campo-texto', 'aria-label': 'Ordenar por' }, ...[['xp', 'Maior nível'], ['novos', 'Mais novos'], ['ult', 'Último acesso'], ['saldo', 'Maior saldo']].map(([k, n]) => h('option', { value: k, selected: k === ordem }, n)));
+  const cmp = { xp: (a, b) => b.xp - a.xp, novos: (a, b) => b.criado - a.criado, ult: (a, b) => b.ult - a.ult, saldo: (a, b) => b.saldo - a.saldo };
+  function pintarLista() {
+    const t = filtro.trim().toLowerCase(), todos = D.lista.filter(j => !t || j.nome.toLowerCase().includes(t) || j.id.includes(t)).sort(cmp[ordem]);
+    const vis = mostrarTodos ? todos : todos.slice(0, 100);
+    cont.textContent = todos.length ? `${todos.length} ${todos.length === 1 ? 'conta' : 'contas'}${vis.length < todos.length ? ` (mostrando ${vis.length})` : ''}` : 'Nenhuma conta com esse nome ou ID.';
+    lista.replaceChildren(...vis.map(j => h('button', { type: 'button', class: 'pn-linha' + (suspensa(j.uid) ? ' susp' : ''), role: 'listitem', onclick: () => detalhe(j) },
+      h('span', { class: 'pn-av', 'aria-hidden': 'true' }, j.avatar), h('span', { class: 'pn-nome' }, h('b', null, j.nome), h('small', null, 'ID ' + j.id + ' · ' + quando(j.ult))),
+      h('span', { class: 'pn-meta' }, suspensa(j.uid) ? h('em', { class: 'pn-emb' }, 'Suspensa') : null, h('b', { class: 'num' }, 'nível ' + j.nivel), h('small', { class: 'num' }, fmt.moedas(j.saldo))))));
+    if (vis.length < todos.length) lista.append(h('button', { type: 'button', class: 'btn btn--papel', onclick: () => { mostrarTodos = true; pintarLista(); } }, 'Mostrar todas'));
+  }
+  busca.addEventListener('input', () => { filtro = busca.value; mostrarTodos = false; pintarLista(); }); sel.addEventListener('change', () => { ordem = sel.value; pintarLista(); });
+  pintarLista();
+  return [h('div', { class: 'pn-filtros' }, busca, sel), cont, lista,
+    h('div', { class: 'acoes' }, h('button', { class: 'btn btn--papel', type: 'button', onclick: () => planilha('jogadores.csv', [['nome', 'id', 'nivel', 'xp', 'moedas', 'rodadas', 'ultimo_acesso', 'suspensa']].concat(D.lista.map(j => [j.nome, j.id, j.nivel, j.xp, (j.saldo / 100).toFixed(2), j.rod, j.ult ? new Date(j.ult).toISOString() : '', suspensa(j.uid) ? 'sim' : 'nao']))) }, 'Baixar lista (CSV)'))];
+}
+function detalhe(j) {
+  const mod = D.mod[j.uid] || {}, linhas = Object.entries(j.pj).filter(([, v]) => v && v[0] > 0).sort((a, b) => b[1][1] - a[1][1]);
+  const motivo = h('input', { class: 'campo-texto', maxlength: '120', placeholder: 'Motivo (a pessoa vai ler)', 'aria-label': 'Motivo da suspensão', value: mod.motivo || '' });
+  const info = [['ID de suporte', j.id], ['Nível', `${j.nivel} · ${P.tituloDoNivel ? P.tituloDoNivel(j.nivel) : ''}`], ['Moedas', fmt.moedas(j.saldo)], ['Rodadas', fmt.num(j.rod)], ['Retorno observado', j.ap ? fmt.pct(j.pg / j.ap * 100, 1) : '—'], ['Criada', j.criado ? new Date(j.criado).toLocaleDateString('pt-BR') : '—'], ['Último acesso', quando(j.ult)]];
+  const corpoJ = h('div', { class: 'pn-det' },
+    h('dl', { class: 'pn-dl' }, ...info.flatMap(([k, v]) => [h('dt', null, k), h('dd', { class: 'num' }, String(v))])),
+    linhas.length ? h('div', { class: 'pn-rolagem', html: P.tabelaRegras(['Jogo', 'Rodadas', 'Apostado', 'Retorno'], linhas.slice(0, 12).map(([k, v]) => [nomeDe(k), fmt.num(v[0]), fmt.moedas(v[1]), v[1] ? fmt.pct(v[2] / v[1] * 100, 0) : '—'])) }) : h('p', { class: 'dica' }, 'Ainda sem rodadas.'),
+    suspensa(j.uid) ? h('p', { class: 'pn-aviso' }, 'Conta suspensa' + (mod.motivo ? ': ' + mod.motivo : '') + '.') : null, motivo,
+    h('p', { class: 'dica' }, 'A suspensão vale quando o aparelho da pessoa abre o parque conectado. Ela não bloqueia quem mexer no próprio aparelho: para isso é preciso um servidor.'));
+  const ocupado = txt => { api.corpo.querySelectorAll('button').forEach(b => { b.disabled = true; }); UI.toast(txt, 'ok'); };
+  const api = UI.janela({ titulo: j.avatar + ' ' + j.nome, corpo: corpoJ, botoes: [
+    { rotulo: 'Fechar', tipo: 'papel' },
+    { rotulo: 'Copiar ID', tipo: 'mostarda', fechar: false, fn: () => copiar(j.id, 'ID copiado.') },
+    suspensa(j.uid)
+      ? { rotulo: 'Reativar conta', tipo: 'verde', fechar: false, fn: async a => { try { await adm.banir(j.uid, false, ''); D.mod[j.uid] = { banido: false }; UI.toast('Conta reativada.', 'ok'); a.fechar(); pintar(); } catch (e) { UI.toast(erroTxt(e), 'ok'); } } }
+      : { rotulo: 'Suspender conta', tipo: 'tomate', fechar: false, fn: async a => { if (!await UI.confirmar('Suspender ' + j.nome + '?', 'A pessoa deixa de conseguir jogar com essa conta até você reativar.', 'Suspender', 'Cancelar')) return; try { await adm.banir(j.uid, true, motivo.value.trim()); D.mod[j.uid] = { banido: true, motivo: motivo.value.trim() }; UI.toast('Conta suspensa.', 'ok'); a.fechar(); pintar(); } catch (e) { UI.toast(erroTxt(e), 'ok'); } } }
+  ] });
+}
+
+/* ---------- Salas ---------- */
+async function gravar(parte, nota, ok) {
+  try { await adm.gravarConfig(parte, nota); D.cfg = Object.assign({}, D.cfg, parte); D.hist = await adm.historico().catch(() => D.hist); UI.toast(ok || 'Salvo.', 'ok'); return true; }
+  catch (e) { UI.toast(erroTxt(e), 'ok'); return false; }
+}
+function abaSalas() {
+  const salas = Object.assign({}, A.salas, D.cfg.salas || {}), duelos = D.cfg.duelos !== false;
+  const lin = ORDEM_SALAS.map(id => {
+    const aberta = salas[id] !== false, q = D.online.filter(o => o.p === id).length;
+    return h('div', { class: 'pn-sala' }, h('div', null, h('b', null, nomeDe(id)), h('small', null, (aberta ? 'Aberta' : 'Fechada') + ' · ' + q + (q === 1 ? ' pessoa' : ' pessoas') + ' na sala agora')),
+      h('button', { class: 'btn btn--pequeno ' + (aberta ? 'btn--tomate' : 'btn--verde'), type: 'button', onclick: async () => {
+        if (aberta && !await UI.confirmar('Fechar ' + nomeDe(id) + '?', 'Quem tiver apostas abertas ainda recebe o resultado quando voltar. Só novas apostas ficam bloqueadas.', 'Fechar sala', 'Cancelar')) return;
+        if (await gravar({ salas: Object.assign({}, salas, { [id]: !aberta }) }, `${nomeDe(id)}: sala ${aberta ? 'fechada' : 'aberta'}`, aberta ? 'Sala fechada.' : 'Sala aberta.')) pintar();
+      } }, aberta ? 'Fechar sala' : 'Abrir sala'));
+  });
+  return [cartao('Salas ao vivo', ...lin, h('p', { class: 'dica' }, 'Quem já está com a página aberta vê a mudança na próxima vez que abrir o parque.')),
+    cartao('Duelos e mesas entre pessoas', h('p', null, duelos ? 'Ligados. Quem está online pode desafiar quem está online; sem ninguém, o jogo oferece os robôs 🤖.' : 'Desligados. Todos os duelos e mesas são só contra os robôs 🤖.'),
+      h('button', { class: 'btn ' + (duelos ? 'btn--tomate' : 'btn--verde'), type: 'button', onclick: async () => {
+        if (duelos && !await UI.confirmar('Desligar os desafios entre pessoas?', 'Os convites param e os duelos passam a ser só contra robôs.', 'Desligar', 'Cancelar')) return;
+        if (await gravar({ duelos: !duelos }, 'Desafios entre pessoas ' + (duelos ? 'desligados' : 'ligados'), duelos ? 'Desafios desligados.' : 'Desafios ligados.')) pintar();
+      } }, duelos ? 'Desligar desafios entre pessoas' : 'Ligar desafios entre pessoas')),
+    cartao('Como é a moderação', h('p', null, 'Não há bate-papo livre no parque, então não há mensagens para moderar. Os nomes só aceitam letras, números e sublinhado. Para um nome ou comportamento ruim, use a aba Jogadores e suspenda a conta.'))];
+}
+
+/* ---------- Jogos ---------- */
+function abaJogos() {
+  const ids = ORDEM_JOGOS.concat(ORDEM_MESAS).filter(id => RTP_PADRAO[id] != null), agreg = {};
+  D.lista.forEach(j => { for (const k in j.pj) { const v = j.pj[k]; if (!v) continue; const a = agreg[k] || (agreg[k] = [0, 0, 0]); a[0] += v[0] | 0; a[1] += v[1] | 0; a[2] += v[2] | 0; } });
+  const atual = Object.assign({}, RTP_PADRAO, D.cfg.rtp || {}), campos = {}, nota = h('input', { class: 'campo-texto', maxlength: '160', placeholder: 'O que mudou e por quê (fica no histórico)', 'aria-label': 'Anotação da mudança' });
+  const efetivo = (id, v) => { try { return fmt.pctT(MAT.rtpEfetivo(id, v / 100) * 100); } catch (e) { return '—'; } };
+  const linhas = ids.map(id => {
+    const a = agreg[id] || [0, 0, 0], obs = a[1] ? a[2] / a[1] * 100 : null, cfg = Number(atual[id]);
+    const campo = h('input', { class: 'campo-texto pn-num', type: 'number', inputmode: 'decimal', min: '50', max: '99.5', step: '0.01', value: String(cfg), 'aria-label': 'Retorno de ' + nomeDe(id) + ' em %' });
+    const ef = h('span', { class: 'num' }, efetivo(id, cfg)); campos[id] = campo;
+    campo.addEventListener('input', () => { const v = Number(campo.value.replace(',', '.')); ef.textContent = v >= 50 && v <= 99.5 ? efetivo(id, v) : '—'; campo.classList.toggle('erro', !(v >= 50 && v <= 99.5)); });
+    const dif = obs != null && a[0] >= 500 && Math.abs(obs - cfg) > 4;
+    return h('tr', null, h('th', { scope: 'row' }, nomeDe(id), RTP_PADRAO[id] !== cfg ? h('small', null, 'padrão ' + RTP_PADRAO[id] + '%') : null), h('td', null, campo),
+      h('td', { class: 'num' }, h('span', null, 'efetivo ', ef), h('small', { class: dif ? 'pn-dif' : '' }, obs == null ? 'sem rodadas ainda' : `observado ${fmt.pct(obs, 1)} · ${fmt.num(a[0])} rod.`)));
+  });
+  async function salvar() {
+    const novo = {}, mudou = [];
+    for (const id of ids) {
+      const v = Number(String(campos[id].value).replace(',', '.'));
+      if (!(v >= 50 && v <= 99.5)) { UI.toast(`${nomeDe(id)}: use um valor entre 50 e 99,5.`, 'ok'); campos[id].focus(); return; }
+      if (Math.abs(v - RTP_PADRAO[id]) > 1e-9) novo[id] = v;
+      if (Math.abs(v - Number(atual[id])) > 1e-9) mudou.push(`${nomeDe(id)} ${Number(atual[id])}→${v}`);
+    }
+    if (!mudou.length) { UI.toast('Nada mudou.', 'ok'); return; }
+    if (!await UI.confirmar('Salvar o retorno de ' + mudou.length + (mudou.length === 1 ? ' jogo?' : ' jogos?'), mudou.join(' · ') + '. Vale para quem abrir o parque a partir de agora.', 'Salvar', 'Cancelar')) return;
+    if (await gravar({ rtp: novo }, ((nota.value.trim() ? nota.value.trim() + ' — ' : '') + mudou.join(', ')).slice(0, 200), 'Retorno salvo.')) pintar();
+  }
+  return [cartao('Retorno de cada jogo', h('p', { class: 'dica' }, 'O retorno é a parte das apostas que volta para os jogadores, em média. O efetivo é o que o jogo realmente entrega depois de arredondar os prêmios. O observado vem das rodadas reais; com poucas rodadas ele varia muito.'),
+      h('div', { class: 'pn-rolagem' }, h('table', { class: 'tabela-regras pn-rtp' }, h('thead', null, h('tr', null, h('th', null, 'Jogo'), h('th', null, 'Retorno %'), h('th', null, 'Efetivo e observado'))), h('tbody', null, ...linhas))),
+      nota, h('div', { class: 'acoes' }, h('button', { class: 'btn btn--verde', type: 'button', onclick: salvar }, 'Salvar mudanças'), h('button', { class: 'btn btn--papel', type: 'button', onclick: () => { ids.forEach(id => { campos[id].value = String(RTP_PADRAO[id]); campos[id].dispatchEvent(new Event('input')); }); } }, 'Voltar tudo ao padrão')),
+      h('p', { class: 'dica' }, 'As salas ao vivo usam o mesmo retorno do Foguete e da Roleta. Valores entre 50 e 99,5.'))];
+}
+
+/* ---------- Avisos ---------- */
+function abaAvisos() {
+  const av = D.cfg.aviso && D.cfg.aviso.texto ? D.cfg.aviso : null, manut = D.cfg.manutencao === true;
+  const txt = h('textarea', { class: 'campo-texto', rows: '3', maxlength: '200', placeholder: 'Escreva o aviso para os jogadores', 'aria-label': 'Texto do aviso' }, av ? av.texto : '');
+  const hist = D.hist.length ? h('ul', { class: 'pn-hist' }, ...D.hist.map(x => h('li', null, h('b', null, x.por || '—'), h('small', null, x.t ? new Date(x.t).toLocaleString('pt-BR') : ''), h('span', null, x.nota || '(sem anotação)')))) : aviso('Nenhuma mudança registrada ainda.');
+  return [
+    cartao('Aviso para os jogadores', h('p', { class: 'dica' }, 'Aparece uma vez, como recado, para cada pessoa que abrir o parque conectada.'), txt,
+      h('div', { class: 'acoes' },
+        h('button', { class: 'btn btn--verde', type: 'button', onclick: async () => { const t = txt.value.trim(); if (!t) { UI.toast('Escreva o aviso primeiro.', 'ok'); return; } if (await gravar({ aviso: { id: Date.now(), texto: t } }, 'Aviso publicado: ' + t.slice(0, 80), 'Aviso publicado.')) pintar(); } }, 'Publicar aviso'),
+        av ? h('button', { class: 'btn btn--papel', type: 'button', onclick: async () => { if (await gravar({ aviso: null }, 'Aviso removido', 'Aviso removido.')) pintar(); } }, 'Remover aviso') : null)),
+    cartao('Fechar o parque para manutenção', h('p', null, manut ? 'O parque está FECHADO. Ninguém joga até você reabrir.' : 'O parque está aberto.'),
+      h('button', { class: 'btn ' + (manut ? 'btn--verde' : 'btn--tomate'), type: 'button', onclick: async () => {
+        if (!manut && !await UI.confirmar('Fechar o parque?', 'Todos veem a tela de manutenção até você reabrir. O texto do aviso, se houver, aparece nela. Este painel continua abrindo.', 'Fechar o parque', 'Cancelar')) return;
+        if (await gravar({ manutencao: !manut }, manut ? 'Parque reaberto' : 'Parque fechado para manutenção', manut ? 'Parque reaberto.' : 'Parque fechado.')) pintar();
+      } }, manut ? 'Reabrir o parque' : 'Fechar o parque')),
+    cartao('Histórico de mudanças', hist)
+  ];
+}
+
+abrir();
+
+})();
+</script>
+</body>
+</html>

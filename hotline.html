@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hotline · Parque Sorte Certa</title>
+<meta name="description" content="Aposte no vermelho, no preto ou no baú dourado e acenda a chama.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, $$ } = P;
+if (!P.iniciar({ jogo: 'hotline' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('hotline');
+const N = MAT.hotlineN, COR = ['vermelho', 'preto', 'dourado'];
+const NOME = { vermelho: 'Vermelho', preto: 'Preto', dourado: 'Dourado' };
+const PROB = MAT.hotlineP, BAU = MAT.hotlineBau(RTP);
+const PAG = { vermelho: MAT.hotlinePag('vermelho', RTP), preto: MAT.hotlinePag('preto', RTP) };
+const BAU_MIN = BAU[0].mult, BAU_MAX = BAU[BAU.length - 1].mult;
+const mx = v => fmt.mult(v).replace(',00×', '×');
+const mod = v => ((v % N) + N) % N;
+const LARG = 72, VAO = 6, PASSO = LARG + VAO;
+let escolha = 'vermelho', girando = false, slot = 5, idx = 6, desl = 0, chama = 0, melhor = 0, ultimos = [], x = 0;
+
+/* baú desenhado em SVG, igual em qualquer aparelho */
+const bauSvg = cls => `<svg class="bau-svg ${cls || ''}" viewBox="0 0 64 56" aria-hidden="true" focusable="false"><g class="bau-corpo"><rect x="6" y="26" width="52" height="26" rx="4" fill="#8A4B1F" stroke="#1B1530" stroke-width="3"/><rect x="6" y="34" width="52" height="5" fill="#FFC53D" stroke="#1B1530" stroke-width="2"/><rect x="27" y="30" width="10" height="14" rx="2" fill="#FFD76A" stroke="#1B1530" stroke-width="2.5"/><circle cx="32" cy="38" r="2" fill="#1B1530"/></g><g class="bau-tampa"><path d="M6 26V18a14 12 0 0 1 14-12h24a14 12 0 0 1 14 12v8z" fill="#A55A25" stroke="#1B1530" stroke-width="3"/><rect x="6" y="18" width="52" height="5" fill="#FFC53D" stroke="#1B1530" stroke-width="2"/></g></svg>`;
+
+const fita = h('div', { class: 'hot-fita' });
+const janela = h('div', { class: 'hot-janela', 'aria-hidden': 'true' }, fita, h('i', { class: 'hot-marca' }));
+const anelCels = Array.from({ length: N }, (_, s) => h('i', { class: 'hot-' + MAT.hotlineCor(s) }));
+const anel = h('div', { class: 'hot-anel', 'aria-hidden': 'true', title: 'O anel de 33 casas, sempre na mesma ordem' }, anelCels);
+const chamaNum = h('b', null, '0'), chamaMsg = h('span', null, 'Ganhe em sequência para acender.');
+const chamaEl = h('div', { class: 'chama', 'data-n': '0', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'chama-ic', 'aria-hidden': 'true' }, '🔥'), h('div', { class: 'chama-txt' }, h('div', null, 'Chama ', chamaNum), chamaMsg));
+const resultadoEl = h('div', { class: 'roleta-saiu', 'aria-live': 'polite' }, 'Escolha uma cor e gire.');
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos resultados' });
+const bauTab = h('div', { class: 'bau-tabela', hidden: true }, h('small', null, 'O que o baú pode guardar'), h('div', { class: 'bau-chips' }, BAU.map(b => h('span', { class: 'bau-chip' }, h('b', null, mx(b.mult)), h('i', null, fmt.pct(b.p * 100, 0))))));
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+
+const botoesCor = COR.map(c => h('button', { type: 'button', class: 'cor-escolha hot-' + c, 'data-c': c, 'aria-pressed': String(c === escolha), onclick: () => { if (!girando) { escolha = c; Som.tocar('clique'); atualizar(); } } },
+  h('b', null, NOME[c]), h('span', null, c === 'dourado' ? mx(BAU_MIN) + ' a ' + mx(BAU_MAX) : mx(PAG[c])), h('span', { class: 'cor-chance' }, fmt.pct(PROB[c] * 100, 1))));
+const palco = h('section', { class: 'palco placa hot-palco', 'aria-label': 'Jogo' }, chamaEl, janela, anel, resultadoEl,
+  h('div', { class: 'cores-roleta', role: 'group', 'aria-label': 'Escolha a cor da aposta' }, botoesCor), bauTab, historico, status);
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'hotline' });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: girar });
+controles.append(h('div', { class: 'acoes-jogo' }, btnPrincipal));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const media = BAU.reduce((t, b) => t + b.p * b.mult, 0);
+  return `<div class="estrutura-regras"><p>A fita do Hotline é um anel de 33 casas, sempre na mesma ordem: uma casa dourada, depois vermelha, preta, vermelha, preta… até fechar o círculo. Você escolhe uma cor e a fita gira. A casa em que ela parar é o resultado.</p>
+  ${P.tabelaRegras(['Cor', 'Casas', 'Chance', 'Prêmio'], [
+    ['Vermelho', '16', fmt.pct(PROB.vermelho * 100, 1), fmt.mult(PAG.vermelho)],
+    ['Preto', '16', fmt.pct(PROB.preto * 100, 1), fmt.mult(PAG.preto)],
+    ['Dourado', '1', fmt.pct(PROB.dourado * 100, 1), `${mx(BAU_MIN)} a ${mx(BAU_MAX)}, sorteado no baú`]])}
+  <h3>O baú dourado</h3><p>Se você apostou no dourado e ele saiu, o baú abre e mostra o seu prêmio. O prêmio é sorteado no mesmo instante em que a fita para; a animação só revela o que já foi sorteado.</p>
+  ${P.tabelaRegras(['Prêmio do baú', 'Chance dentro do baú'], BAU.map(b => [mx(b.mult), fmt.pct(b.p * 100, 0)]))}
+  <p>Em média o baú paga ${fmt.mult(media)}. Como o dourado sai 1 vez em 33, apostar nele devolve o mesmo que as outras cores: ${fmt.pctT(RTP * 100)}.</p>
+  <h3>Retorno</h3><p>Vermelho e preto pagam o retorno do jogo (${fmt.pctT(RTP * 100)}) dividido pela chance da cor. As três escolhas devolvem, em média, ${fmt.pctT(MAT.rtpEfetivo('hotline', RTP) * 100)} do que você aposta.</p>
+  <h3>A chama</h3><p>A chama conta as rodadas seguidas em que você ganhou. Ela é só enfeite: não muda o prêmio nem a chance da próxima rodada, que é sempre a mesma. Perder apaga a chama e está tudo bem, é só recomeçar.</p>
+  <h3>Sorteio</h3><p>A casa é sorteada com o gerador seguro do navegador, na hora em que você gira, entre as 33 casas com a mesma chance. As casas que passam na fita são só o desenho do anel.</p></div>`;
+}
+P.jogoTopo(app, 'hotline', { regras: regras(), rtpTxt: P.rtpTexto('hotline') });
+
+const tile = s => { const c = MAT.hotlineCor(s); return h('div', { class: 'hot-tile hot-' + c, html: c === 'dourado' ? bauSvg('mini') : '' }); };
+function desenharFita(tiles) { fita.replaceChildren(...tiles.map(tile)); }
+function centro() { return janela.clientWidth / 2; }
+function posicionar(i, d) { idx = i; x = centro() - (i * PASSO + LARG / 2) + d; fita.style.transform = `translateX(${x}px)`; }
+function marcarAnel(s) { anelCels.forEach((c, i) => c.classList.toggle('atual', i === s)); }
+function inicial() { desenharFita(Array.from({ length: 13 }, (_, k) => mod(slot - 6 + k))); fita.style.transition = 'none'; posicionar(6, 0); marcarAnel(slot); }
+
+function mostrarChama(apagou) {
+  chamaEl.dataset.n = String(Math.min(chama, 8)); chamaNum.textContent = String(chama);
+  chamaMsg.textContent = chama >= 2 ? `${chama} vitórias seguidas${melhor > chama ? ` · seu recorde hoje: ${melhor}` : ''}` : chama === 1 ? 'Primeira vitória. A chama acendeu!' : apagou ? 'A chama apagou. Cada rodada começa do zero.' : 'Ganhe em sequência para acender.';
+  if (chama) { chamaEl.classList.remove('sobe'); void chamaEl.offsetWidth; chamaEl.classList.add('sobe'); }
+}
+
+/* a cena do baú: sacode, abre e revela o prêmio que já foi sorteado */
+async function abrirBau(i) {
+  const caixa = h('div', { class: 'bau-caixa', html: bauSvg() }), valor = h('div', { class: 'bau-valor', 'aria-live': 'polite' }, '?');
+  const cena = h('div', { class: 'bau-cena', role: 'status' }, h('div', { class: 'bau-luz' }), caixa, valor, h('p', { class: 'bau-legenda' }, 'Baú dourado!'));
+  palco.append(cena);
+  if (P.reduzMovimento()) { caixa.classList.add('aberto'); valor.textContent = mx(BAU[i].mult); valor.classList.add('final'); Som.bau(); await esperar(900); cena.remove(); return; }
+  caixa.classList.add('treme'); Som.tambor(1.2, true); await esperar(1200);
+  caixa.classList.remove('treme'); caixa.classList.add('aberto'); Som.bau(); UI.clarao('#FFD76A', 520); await esperar(480);
+  /* os valores que passam são sorteados entre os prêmios possíveis, sem puxar para cima nem para baixo */
+  const outros = BAU.map((b, k) => k).filter(k => k !== i), passos = 11;
+  for (let k = 0; k < passos; k++) { const j = P.sorteia(outros); valor.textContent = mx(BAU[j].mult); Som.tique(k, passos + 1); await esperar(70 + k * 24); }
+  valor.textContent = mx(BAU[i].mult); valor.classList.add('final'); Som.tique(passos, passos + 1); Som.cristal(6, 1046);
+  UI.confete({ qtd: 70, moedas: true }); await esperar(1300);
+  cena.classList.add('sai'); await esperar(260); cena.remove();
+}
+
+async function girar() {
+  if (girando) return;
+  const ap = aposta.valor(), r = SORT.hotline(), cor = MAT.hotlineCor(r), venceu = cor === escolha;
+  const bauI = venceu && cor === 'dourado' ? SORT.hotlineBau(RTP) : -1;
+  const mult = venceu ? (cor === 'dourado' ? BAU[bauI].mult : PAG[cor]) : 0, pg = venceu ? pagar(ap, mult) : 0;
+  const id = Eco.apostar('hotline', ap, { escolha });
+  if (!id) return;
+  Eco.decidir(id, pg, { r, cor, escolha, mult, bau: bauI });
+  girando = true; atualizar(); status.textContent = 'Girando…'; resultadoEl.textContent = '…'; resultadoEl.className = 'roleta-saiu';
+  const dur = P.reduzMovimento() ? 0 : 4600;
+  /* a nova fita parte das mesmas casas que já estavam na tela, para não dar salto */
+  const d = 36 + mod(r - slot - 36), ini = 6, dest = ini + d;
+  desenharFita(Array.from({ length: dest + 9 }, (_, k) => mod(slot - ini + k)));
+  fita.style.transition = 'none'; posicionar(ini, desl); void fita.offsetWidth;
+  const novoDesl = (P.rand() - 0.5) * (LARG * 0.6);
+  janela.classList.add('gira');
+  if (dur) {
+    fita.style.transition = `transform ${dur}ms cubic-bezier(.09,.6,.1,1)`; posicionar(dest, novoDesl);
+    let ant = -1; const t0 = performance.now();
+    while (performance.now() - t0 < dur) {
+      await esperar(45);
+      const k = (performance.now() - t0) / dur; UI.tensao(k > 0.86 ? 2 : k > 0.66 ? 1 : 0);
+      const m = new DOMMatrixReadOnly(getComputedStyle(fita).transform), i = Math.max(0, Math.floor((centro() - m.m41) / PASSO));
+      if (i !== ant) { ant = i; Som.tocar('giro', i % 12); marcarAnel(mod(slot - ini + i)); }
+    }
+  } else posicionar(dest, novoDesl);
+  fita.style.transition = 'none'; janela.classList.remove('gira'); UI.tensao(0);
+  slot = r; desl = novoDesl; marcarAnel(r);
+  fita.children[dest].classList.add('ganha'); Som.clack(8);
+  if (bauI >= 0) await abrirBau(bauI);
+  const res = Eco.encerrar(id); girando = false;
+  resultadoEl.textContent = NOME[cor]; resultadoEl.className = 'roleta-saiu ' + (cor === 'vermelho' ? 'vermelho' : cor === 'dourado' ? 'verde' : 'preto');
+  ultimos.unshift(cor); ultimos = ultimos.slice(0, 12);
+  historico.replaceChildren(...ultimos.map(c => h('span', { class: 'bolinha hot-' + c, role: 'listitem', title: NOME[c] }, c === 'dourado' ? '★' : '')));
+  const ganhou = res.lucro > 0, tinha = chama;
+  if (ganhou) { chama++; melhor = Math.max(melhor, chama); } else chama = 0;
+  status.textContent = venceu ? `Saiu ${NOME[cor].toLowerCase()}${bauI >= 0 ? ` e o baú tinha ${mx(mult)}` : ''}. Você ganhou ${fmt.moedas(res.lucro)} moedas!` : `Saiu ${NOME[cor].toLowerCase()}. Não foi dessa vez.`;
+  if (venceu) { UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), 'ganho', mx(mult)); if (ganhou && chama >= 2) setTimeout(() => Som.chama(chama), 450); } else Som.tocar('perda');
+  mostrarChama(!ganhou && tinha > 0);
+  atualizar();
+}
+
+function atualizar() {
+  aposta.travar(girando);
+  botoesCor.forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.c === escolha)); b.disabled = girando; });
+  bauTab.hidden = escolha !== 'dourado';
+  btnPrincipal.textContent = girando ? 'Girando…' : `Girar · ${fmt.moedas(aposta.valor())} no ${NOME[escolha].toLowerCase()}`; btnPrincipal.disabled = girando;
+}
+aposta.aoMudar(atualizar);
+P.retomar('hotline');
+atualizar(); inicial(); mostrarChama(false);
+if (window.ResizeObserver) new ResizeObserver(() => { if (!girando) posicionar(idx, desl); }).observe(janela);
+
+})();
+</script>
+</body>
+</html>

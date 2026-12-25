@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vinte e Um · Parque Sorte Certa</title>
+<meta name="description" content="Peça cartas e chegue perto de 21 sem estourar.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, Mesa } = P;
+if (!P.iniciar({ jogo: 'vinte' })) return;
+const RTP = rtpDe('vinte'), T = MAT.vinteTabela(RTP), G = T.g, BJ = T.bj, V = r => MAT.CARTA_VAL[r - 1];
+let rodada = null, ocupado = false, dica = false;
+
+const casaEl = h('div', { class: 'vinte-mao', 'aria-label': 'Cartas da casa' }), jogEl = h('div', { class: 'vinte-mao', 'aria-label': 'Suas cartas' });
+const casaTot = h('b', { class: 'num' }, '—'), jogTot = h('b', { class: 'num' }, '—');
+const dicaEl = h('p', { class: 'vinte-dica', 'aria-live': 'polite' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Aposte e receba as cartas.');
+const pgEl = h('b'), bjEl = h('b'), estEl = h('b');
+const btnPedir = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+const btnParar = h('button', { class: 'btn btn--mostarda btn--grande btn--cheio', type: 'button', onclick: parar });
+const chkDica = h('button', { type: 'button', class: 'btn btn--pequeno btn--papel', 'aria-pressed': 'false', onclick: () => { dica = !dica; chkDica.setAttribute('aria-pressed', String(dica)); chkDica.textContent = dica ? 'Dica ligada' : 'Mostrar dica'; atualizar(); } }, 'Mostrar dica');
+const { palco, aposta } = P.montarJogo('vinte', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Vitória paga', pgEl), numeroEl('Blackjack paga', bjEl), numeroEl('Casa para em', estEl)),
+    h('div', { class: 'vinte-feltro' }, h('div', { class: 'vinte-lado' }, h('div', { class: 'vinte-nome' }, h('span', null, '🤖 Casa'), casaTot), casaEl), h('div', { class: 'vinte-lado' }, h('div', { class: 'vinte-nome' }, h('span', null, 'Você'), jogTot), jogEl)), dicaEl, status],
+  opcoes: [h('div', { class: 'linha-dica' }, h('p', { class: 'dica' }, 'Chegue perto de 21 sem passar. A casa tem de parar em 17.'), chkDica)], botoes: [btnPedir, btnParar], regras: regras()
+});
+btnPedir.parentNode.classList.add('acoes-flex');
+pgEl.textContent = multC(G); bjEl.textContent = multC(BJ); estEl.textContent = '17';
+
+function regras() {
+  const rt = 'Valor das cartas: de 2 a 10 valem o número, J, Q e K valem 10 e o ás vale 11 ou 1, como for melhor para a mão.';
+  return `<div class="estrutura-regras"><p>Você e a casa recebem duas cartas e só uma carta da casa fica à vista. ${rt} Você pede cartas até querer parar. Passou de 21, perdeu na hora. Depois a casa vira a carta escondida e pede cartas até chegar a 17 ou mais, sempre parando em qualquer 17. Maior soma até 21 ganha; igual devolve a aposta.</p>
+  <p>Blackjack é ás mais uma carta de valor 10 nas duas primeiras cartas: paga ${multC(BJ)} e só empata com outro blackjack da casa. Um 21 feito com três cartas ou mais não é blackjack. Não há dobrar, separar nem seguro.</p>
+  <h3>A conta</h3><p>As cartas são sorteadas com o gerador seguro do navegador, como num baralho que nunca acaba: cada carta tem sempre a mesma chance, venha o que vier antes. A vitória paga ${multC(G)} e o blackjack ${multC(BJ)}. Esses prêmios foram calculados para que quem joga do melhor jeito possível (a dica mostra qual é) receba em média ${fmt.pctT(RTP * 100)} do que apostou. Jogar de outro jeito rende menos.</p></div>`;
+}
+const soma = m => MAT.vinteSoma(m.t, m.a);
+const mole = m => m.a && m.t + 10 <= 21;
+const naturalDe = m => m.cartas.length === 2 && m.a && m.t === 11;
+const proxima = r => { const c = r.fila[r.pos % r.fila.length]; r.pos++; return c; };
+function nova(r, quem, rank, virada) { const n = P.randInt(4); quem.cartas.push(rank); quem.naipes.push(n); quem.t += V(rank); quem.a = quem.a || rank === 1; return Mesa.carta(rank, n, virada); }
+function totalTxt(m, escondida) { return escondida ? V(m.cartas[0]) + (m.cartas[0] === 1 ? ' ou 11' : '') : String(soma(m)) + (mole(m) && soma(m) < 21 ? ' (mole)' : ''); }
+function salvar() { const r = rodada; Eco.info(r.id, { fila: r.fila, pos: r.pos, jc: r.jog.cartas, jn: r.jog.naipes, cc: r.casa.cartas, cn: r.casa.naipes, fase: r.fase }); }
+
+async function comecar() {
+  if (rodada && !rodada.fim) return;
+  const ap = aposta.valor(), fila = SORT.vinte(), id = Eco.apostar('vinte', ap, { fila, pos: 0, jc: [], jn: [], cc: [], cn: [], fase: 'jogo' });
+  if (!id) return;
+  const r = rodada = { id, ap, fila, pos: 0, jog: { cartas: [], naipes: [], t: 0, a: false }, casa: { cartas: [], naipes: [], t: 0, a: false }, fase: 'dando', fim: false, cartasEl: [] };
+  casaEl.replaceChildren(); jogEl.replaceChildren(); ocupado = true; atualizar(); status.textContent = 'Dando as cartas…'; dicaEl.textContent = '';
+  /* as quatro primeiras cartas saem da fila e ficam salvas antes de aparecerem na mesa */
+  const dist = [[r.jog, jogEl, false], [r.casa, casaEl, false], [r.jog, jogEl, false], [r.casa, casaEl, true]].map(([quem, el, v]) => ({ el, c: nova(r, quem, proxima(r), v) }));
+  r.escondida = dist[3].c; r.fase = 'jogo'; salvar();
+  for (const x of dist) { x.c.classList.add('chega'); x.el.append(x.c); Som.tocar('pop'); await esperar(P.reduzMovimento() ? 30 : 320); }
+  casaTot.textContent = totalTxt(r.casa, true); jogTot.textContent = totalTxt(r.jog);
+  ocupado = false;
+  if (naturalDe(r.jog)) { status.textContent = 'Blackjack!'; await esperar(500); await encerrar(); return; }
+  status.textContent = 'Pedir carta ou parar?'; atualizar();
+}
+async function pedir() {
+  const r = rodada; if (!r || r.fim || r.fase !== 'jogo' || ocupado) return; ocupado = true;
+  const c = nova(r, r.jog, proxima(r)); c.classList.add('chega'); jogEl.append(c); Som.tocar('pop'); Som.vibrar(10); salvar(); jogTot.textContent = totalTxt(r.jog); await esperar(P.reduzMovimento() ? 30 : 420); ocupado = false;
+  const s = soma(r.jog);
+  if (s > 21) { await encerrar(); return; }
+  if (s === 21) { status.textContent = '21! Você para sozinho.'; await esperar(350); await encerrar(); return; }
+  UI.tensao(s >= 17 ? 2 : s >= 14 ? 1 : 0); status.textContent = 'Pedir carta ou parar?'; atualizar();
+}
+function acaoPrincipal() { const r = rodada; if (!r || r.fim) comecar(); else pedir(); }
+async function parar() { const r = rodada; if (!r || r.fim || r.fase !== 'jogo' || ocupado) return; Som.tocar('clique'); await encerrar(); }
+
+/* o resultado já está decidido pelas cartas da fila: calcula tudo, grava e só depois mostra */
+async function encerrar() {
+  const r = rodada; if (!r || r.fim) return; r.fim = true; r.fase = 'casa'; ocupado = true; UI.tensao(0);
+  const sj = soma(r.jog), bust = sj > 21, natJ = naturalDe(r.jog);
+  const casa = { cartas: r.casa.cartas.slice(), t: r.casa.t, a: r.casa.a }, extra = [];
+  const natC = naturalDe(casa);
+  if (!bust && !natJ) { while (MAT.vinteSoma(casa.t, casa.a) < 17) { const rk = proxima(r); casa.cartas.push(rk); casa.t += V(rk); casa.a = casa.a || rk === 1; extra.push(rk); } }
+  const sc = MAT.vinteSoma(casa.t, casa.a);
+  let mult = 0, texto;
+  if (bust) { mult = 0; texto = `Você passou de 21 (${sj}). A casa venceu.`; }
+  else if (natJ) { mult = natC ? 1 : BJ; texto = natC ? 'Blackjack dos dois: empate, a aposta volta.' : `Blackjack! Paga ${multC(BJ)}.`; }
+  else if (natC) { mult = 0; texto = 'A casa tinha blackjack e venceu.'; }
+  else if (sc > 21) { mult = G; texto = `A casa estourou com ${sc}. Você ganhou!`; }
+  else if (sj > sc) { mult = G; texto = `${sj} contra ${sc}. Você ganhou!`; }
+  else if (sj === sc) { mult = 1; texto = `${sj} contra ${sc}: empate, a aposta volta.`; }
+  else { mult = 0; texto = `${sj} contra ${sc}. A casa venceu.`; }
+  const pg = pagar(r.ap, mult); Eco.decidir(r.id, pg, { fila: r.fila, pos: r.pos, jc: r.jog.cartas, cc: casa.cartas, sj, sc, mult }); const res = Eco.encerrar(r.id);
+  /* vira a carta escondida e a casa pede o que falta */
+  r.escondida.virar(false); Som.tocar('clique'); casaTot.textContent = totalTxt(r.casa); await esperar(P.reduzMovimento() ? 30 : 600);
+  for (const rk of extra) { const n = P.randInt(4); r.casa.cartas.push(rk); r.casa.t += V(rk); r.casa.a = r.casa.a || rk === 1; const c = Mesa.carta(rk, n); c.classList.add('chega'); casaEl.append(c); Som.tocar('pop'); casaTot.textContent = totalTxt(r.casa); await esperar(P.reduzMovimento() ? 30 : 650); }
+  status.textContent = texto; dicaEl.textContent = '';
+  if (res.ganhou) { UI.celebrar(res, palco); } else if (res.pg > 0) Som.tocar('volta'); else { Som.tocar(bust ? 'bomba' : 'perda'); if (bust) { Som.vibrar([90, 40, 140]); UI.tremer(palco, 2); } UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', bust ? 'Estourou' : 'Casa venceu'); }
+  ocupado = false; atualizar();
+}
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), jogando = ativa && r.fase === 'jogo';
+  aposta.travar(ativa);
+  btnPedir.textContent = !ativa ? `Jogar com ${fmt.moedas(aposta.valor())}` : 'Pedir carta'; btnPedir.className = 'btn btn--' + 'verde' + ' btn--grande btn--cheio'; btnPedir.disabled = ativa && (!jogando || ocupado);
+  btnParar.textContent = 'Parar'; btnParar.hidden = !ativa; btnParar.disabled = !jogando || ocupado;
+  if (jogando && !ocupado) {
+    const up = r.casa.cartas.length ? V(r.casa.cartas[0]) : 0, s = soma(r.jog), x = up ? MAT.vinteAnalise(r.jog.t, r.jog.a, up, G) : null;
+    if (x) dicaEl.textContent = `Chance de estourar se pedir: ${fmt.pct(x.estoura * 100, 0)}.` + (dica ? ` Melhor jogada: ${x.pedir > x.parar ? 'pedir carta' : 'parar'}.` : '');
+    void s;
+  } else if (!ativa) dicaEl.textContent = '';
+}
+aposta.aoMudar(atualizar);
+const aberta = P.retomar('vinte')[0];
+if (aberta && aberta.info && aberta.info.fila && aberta.info.jc && aberta.info.jc.length >= 2) {
+  const i = aberta.info, r = rodada = { id: aberta.id, ap: aberta.ap, fila: i.fila, pos: i.pos, jog: { cartas: [], naipes: [], t: 0, a: false }, casa: { cartas: [], naipes: [], t: 0, a: false }, fase: 'jogo', fim: false };
+  aposta.definir(aberta.ap);
+  i.jc.forEach((rk, k) => { const c = nova(r, r.jog, rk); jogEl.append(c); void k; });
+  i.cc.forEach((rk, k) => { const c = nova(r, r.casa, rk, k === 1); casaEl.append(c); if (k === 1) r.escondida = c; });
+  jogTot.textContent = totalTxt(r.jog); casaTot.textContent = totalTxt(r.casa, true);
+  if (naturalDe(r.jog) || soma(r.jog) >= 21) encerrar(); else { status.textContent = 'Sua rodada continua de onde parou.'; atualizar(); }
+} else atualizar();
+
+})();
+</script>
+</body>
+</html>

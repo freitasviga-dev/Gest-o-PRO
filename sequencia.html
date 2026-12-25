@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sequência · Parque Sorte Certa</title>
+<meta name="description" content="Treino grátis: repita as luzes na ordem.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Eco, UI, Som, fmt, clamp, esperar, concluirTreino, cartaoTreino } = P;
+if (!P.iniciar({ jogo: 'sequencia' })) return;
+const LIM = P.Prem.TREINO_LIM;
+const PADS = [{ nome: 'Vermelho', cor: '#F0432F', s: '▲', f: 262 }, { nome: 'Amarelo', cor: '#FFB81F', s: '●', f: 330 }, { nome: 'Verde', cor: '#12B886', s: '■', f: 392 }, { nome: 'Azul', cor: '#3FB8E8', s: '◆', f: 523 }];
+let seq = [], pos = 0, fase = 'parado', melhor = 0;
+
+const pads = PADS.map((p, i) => h('button', { type: 'button', class: 'sim-pad', 'data-i': i, style: { '--c': p.cor }, 'aria-label': `${p.nome} (tecla ${i + 1})`, onpointerdown: ev => { ev.preventDefault(); tocar(i); }, onkeydown: ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); if (!ev.repeat) tocar(i); } }, onclick: ev => ev.preventDefault() }, h('span', { 'aria-hidden': 'true' }, p.s), h('kbd', { 'aria-hidden': 'true' }, String(i + 1))));
+const grade = h('div', { class: 'sim-grade', role: 'group', 'aria-label': 'Botões coloridos' }, pads);
+const tamEl = h('b', null, '0'), melhorEl = h('b', null, '—'), vezEl = h('b', null, '—');
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Treino grátis: sem aposta. Veja a sequência e repita.');
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: comecar }, 'Começar');
+const { palco } = P.montarJogo('sequencia', { treino: true, palco: [h('div', { class: 'numeros' }, P.numeroEl('Tamanho', tamEl), P.numeroEl('Seu melhor', melhorEl), P.numeroEl('Agora', vezEl)), grade, status], botoes: [btn], regras: regras() });
+function regras() {
+  return `<div class="estrutura-regras"><p>Quatro botões coloridos, cada um com um formato e um som. O jogo acende uma sequência, e você repete na mesma ordem. A cada acerto a sequência ganha mais um passo. Quando você erra, a partida acaba. Dá para jogar com o toque ou com as teclas 1, 2, 3 e 4.</p>
+  <h3>Pontos e moedas</h3><p>Cada passo completo vale 10 pontos, até 100. A cada 5 pontos você ganha 1 moeda, até ${LIM.porRodada} por partida e ${LIM.porDia} por dia somando todos os treinos. Uma partida sem nenhum passo completo não conta.</p>
+  <p>Treino grátis: não existe aposta. A sequência é sorteada com o gerador seguro do navegador. Partidas coladas umas nas outras, ou em excesso no mesmo dia, rendem só um pouco de XP.</p></div>`;
+}
+const acender = async (i, ms) => { const el = pads[i]; el.classList.add('acesa'); Som.nota(PADS[i].f, ms / 1000 + 0.05, { tipo: 'triangle', vol: 0.15 }); Som.vibrar(10); await esperar(ms); el.classList.remove('acesa'); };
+function atualizar() {
+  tamEl.textContent = String(Math.max(0, seq.length - (fase === 'fim' ? 1 : 0))); melhorEl.textContent = melhor ? String(melhor) : '—';
+  vezEl.textContent = fase === 'mostra' ? 'Veja' : fase === 'vez' ? 'Sua vez' : '—';
+  const jogando = fase === 'mostra' || fase === 'vez'; btn.disabled = jogando; btn.textContent = jogando ? 'Jogando…' : fase === 'fim' ? 'Jogar de novo' : 'Começar';
+  pads.forEach(p => { p.disabled = fase !== 'vez'; });
+}
+async function comecar() { if (fase === 'mostra' || fase === 'vez') return; palco.querySelectorAll('.treino-res').forEach(x => x.remove()); seq = []; Som.tocar('clique'); await rodada(); }
+async function rodada() {
+  seq.push(P.randInt(4)); fase = 'mostra'; pos = 0; status.textContent = `Veja a sequência (${seq.length}).`; atualizar();
+  await esperar(650); const t = Math.max(240, 520 - seq.length * 16);
+  for (let i = 0; i < seq.length; i++) { if (fase !== 'mostra') return; await acender(seq[i], t); await esperar(130); }
+  fase = 'vez'; status.textContent = 'Sua vez!'; atualizar();
+}
+async function tocar(i) {
+  if (fase !== 'vez') return;
+  if (i === seq[pos]) {
+    acender(i, 180); pos++;
+    if (pos === seq.length) { fase = 'ok'; atualizar(); Som.tocar('missao'); status.textContent = `Certo! ${seq.length} ${seq.length === 1 ? 'passo' : 'passos'}.`; await esperar(900); if (fase === 'ok') await rodada(); }
+  } else {
+    fase = 'fim'; pads[i].classList.add('errou'); pads[seq[pos]].classList.add('certo'); Som.tocar('perda'); Som.vibrar([80, 40, 120]); UI.tremer(grade, 1); atualizar();
+    await esperar(900); pads[i].classList.remove('errou'); pads[seq[pos]].classList.remove('certo'); fim();
+  }
+}
+function fim() {
+  const feitos = seq.length - 1, pontos = clamp(feitos * 10, 0, 100), r = concluirTreino('sequencia', pontos, { passos: feitos });
+  melhor = Math.max(melhor, feitos); status.textContent = r.texto;
+  grade.before(cartaoTreino(r.pontos, `${feitos} ${feitos === 1 ? 'passo completo' : 'passos completos'}`, r.texto));
+  if (r.res && r.res.moedas) UI.flutuar(grade, '+' + r.res.moedas, 'ganha'); atualizar();
+}
+document.addEventListener('keydown', ev => { if (/^[1-4]$/.test(ev.key) && !ev.repeat && !ev.ctrlKey && !ev.metaKey && ev.target.tagName !== 'INPUT') tocar(Number(ev.key) - 1); });
+atualizar();
+
+})();
+</script>
+</body>
+</html>

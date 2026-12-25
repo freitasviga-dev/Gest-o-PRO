@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bingo · Parque Sorte Certa</title>
+<meta name="description" content="Escolha até 10 números entre 60 e veja quantos saem entre os 15 sorteados.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, esperar, clamp, $$ } = P;
+if (!P.iniciar({ jogo: 'bingo' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('bingo'), S = P.estado();
+const MAXK = 10;
+let escolhidos = new Set((S.perfil.bingoPick || []).filter(n => n >= 1 && n <= 60).slice(0, MAXK)), sorteando = false;
+
+/* ----- palco ----- */
+const celulas = Array.from({ length: 60 }, (_, i) => h('button', { type: 'button', class: 'bn', 'data-n': i + 1, 'aria-pressed': 'false', 'aria-label': `Número ${i + 1}`, onclick: () => alternar(i + 1) }, String(i + 1)));
+const quadro = h('div', { class: 'bingo-quadro', role: 'group', 'aria-label': 'Números de 1 a 60' }, celulas);
+const contagem = h('b'), acertosEl = h('b'), multEl = h('b');
+const num = (rot, el) => h('div', { class: 'numero' }, h('small', null, rot), el);
+const sorteadas = h('div', { class: 'bingo-bolas', role: 'list', 'aria-label': 'Bolas sorteadas' });
+const tabela = h('div', { class: 'tabela-mult bingo-tab', 'aria-label': 'Prêmio por acertos' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+
+/* ----- ferramentas e controles ----- */
+const btnLimpar = h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: () => { if (!sorteando) { escolhidos.clear(); limparMarcas(); guardar(); atualizar(); } } }, 'Limpar');
+const segQtd = h('div', { class: 'seg seg--roxo', role: 'group', 'aria-label': 'Escolher números ao acaso' }, [3, 5, 7, 10].map(n => h('button', { type: 'button', 'data-n': n, 'aria-label': `Escolher ${n} números ao acaso`, onclick: () => aleatorios(n) }, n)));
+const ferramentas = h('div', { class: 'bingo-ferr' }, h('span', null, 'Ao acaso:'), segQtd, btnLimpar);
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, h('div', { class: 'numeros' }, num('Escolhidos', contagem), num('Acertos', acertosEl), num('Prêmio', multEl)), ferramentas, quadro, tabela, sorteadas, status);
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'bingo' });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: sortear });
+controles.append(h('div', { class: 'acoes-jogo' }, btnPrincipal));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const k = Math.max(1, escolhidos.size || 5), tab = MAT.kenoTabela(k, RTP);
+  const lin = tab.map((m, hh) => [hh, fmt.pct(MAT.kenoProb(k, hh) * 100, MAT.kenoProb(k, hh) < 0.001 ? 4 : 2), m ? fmt.multT(m) : '—']);
+  return `<div class="estrutura-regras"><p>Escolha de 1 a 10 números entre 1 e 60. O parque sorteia 15 números. Quanto mais dos seus números saírem, maior o prêmio.</p>
+  <h3>Exemplo com ${k} ${k === 1 ? 'número escolhido' : 'números escolhidos'}</h3>${P.tabelaRegras(['Acertos', 'Chance', 'Prêmio'], lin)}
+  <p>Retorno médio com ${k} ${k === 1 ? 'número' : 'números'}: ${fmt.pctT(MAT.kenoRtp(k, tab) * 100)}. A tabela muda com a quantidade escolhida e o retorno de cada uma é calculado pela própria tabela.</p>
+  <h3>Sorteio</h3><p>As 15 bolas são sorteadas sem repetição, com o gerador seguro do navegador, na hora em que você toca em Sortear. A animação apenas mostra as bolas que já saíram.</p></div>`;
+}
+const topo = P.jogoTopo(app, 'bingo', { regras: regras(), rtpTxt: P.rtpTexto('bingo') });
+topo.querySelector('.icone').onclick = () => UI.janela({ titulo: 'Como funciona o Bingo', classe: 'janela--larga', corpo: regras(), botoes: [{ rotulo: 'Entendi', tipo: 'verde' }] });
+
+const guardar = () => { S.perfil.bingoPick = Array.from(escolhidos); P.salvar(); };
+function limparMarcas() { celulas.forEach(c => c.classList.remove('sai', 'acerto', 'erro-bola')); sorteadas.replaceChildren(); acertosEl.textContent = '—'; }
+function alternar(n) {
+  if (sorteando) return;
+  if (escolhidos.has(n)) escolhidos.delete(n); else { if (escolhidos.size >= MAXK) { UI.toast(`Você pode escolher até ${MAXK} números.`, 'erro'); return; } escolhidos.add(n); }
+  Som.tocar('tick', escolhidos.size); limparMarcas(); guardar(); atualizar();
+}
+function aleatorios(q) {
+  if (sorteando) return; q = q || Math.max(1, Math.min(MAXK, escolhidos.size || 5));
+  escolhidos = new Set(P.embaralha(Array.from({ length: 60 }, (_, i) => i + 1)).slice(0, q)); Som.tocar('pop'); limparMarcas(); guardar(); atualizar();
+}
+async function sortear() {
+  if (sorteando || !escolhidos.size) return;
+  const k = escolhidos.size, tab = MAT.kenoTabela(k, RTP), ap = aposta.valor(), bolas = SORT.bingo(), meus = Array.from(escolhidos);
+  const acertos = bolas.filter(b => escolhidos.has(b)).length, mult = tab[acertos], pg = pagar(ap, mult);
+  const id = Eco.apostar('bingo', ap, { pick: meus, k });
+  if (!id) return;
+  Eco.decidir(id, pg, { bolas, acertos, k, mult });
+  sorteando = true; limparMarcas(); atualizar(); status.textContent = 'Sorteando…';
+  let a = 0, nivelPago = false; const minPaga = tab.findIndex(m => m > 0);
+  for (let i = 0; i < bolas.length; i++) {
+    const b = bolas[i], c = celulas[b - 1], hit = escolhidos.has(b), finais = i >= bolas.length - 4;
+    c.classList.add(hit ? 'acerto' : 'sai');
+    if (hit) { a++; acertosEl.textContent = String(a); Som.tocar('gema', a); Som.vibrar(12); UI.flutuar(c, '+1', 'ganha'); if (tab[a] > 0 && minPaga >= 0) { Som.cristal(3 + Math.min(a, 6), 1046); if (a === minPaga) nivelPago = true; } } else Som.tocar('tick', 4);
+    sorteadas.append(h('span', { class: 'bola-s' + (hit ? ' hit' : ''), role: 'listitem' }, String(b)));
+    destacarTabela(a); sorteadas.scrollLeft = sorteadas.scrollWidth;
+    /* as últimas bolas vêm mais devagar; o clima de tensão só liga se você já está no prêmio */
+    UI.tensao(finais && tab[a] > 0 ? (i === bolas.length - 1 ? 3 : 2) : 0);
+    await esperar(finais ? 380 : hit ? 230 : 140);
+  }
+  UI.tensao(0); void nivelPago;
+  const res = Eco.encerrar(id); sorteando = false;
+  status.textContent = mult > 0 ? (res.pg > res.ap ? `${acertos} ${acertos === 1 ? 'acerto' : 'acertos'}! Você ganhou ${fmt.moedas(res.lucro)} moedas (${fmt.multT(mult)}).` : `${acertos} ${acertos === 1 ? 'acerto' : 'acertos'}. A aposta voltou.`) : `${acertos} ${acertos === 1 ? 'acerto' : 'acertos'}. Sem prêmio desta vez.`;
+  if (res.ganhou) { UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), 'ganho', `${acertos} acertos · ${fmt.multT(mult)}`); } else Som.tocar('perda');
+  atualizar();
+}
+function destacarTabela(a) { $$('span', tabela).forEach((s, i) => s.classList.toggle('atual', i === a)); }
+
+function atualizar() {
+  const k = escolhidos.size, tab = k ? MAT.kenoTabela(k, RTP) : null;
+  celulas.forEach((c, i) => { const on = escolhidos.has(i + 1); c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); c.disabled = sorteando; });
+  contagem.textContent = `${k} de ${MAXK}`;
+  multEl.textContent = tab ? 'até ' + fmt.multT(tab[k]) : '—';
+  tabela.replaceChildren(...(tab ? tab.map((m, hh) => h('span', { class: m > 0 ? '' : 'zero' }, `${hh}: ${m ? fmt.multT(m) : '—'}`)) : [h('span', null, 'Escolha números para ver os prêmios')]));
+  $$('button', segQtd).forEach(b => { b.disabled = sorteando; }); btnLimpar.disabled = sorteando || !k;
+  aposta.travar(sorteando);
+  btnPrincipal.textContent = sorteando ? 'Sorteando…' : k ? `Sortear · ${fmt.moedas(aposta.valor())}` : 'Escolha seus números'; btnPrincipal.disabled = sorteando || !k;
+  if (!sorteando && !status.textContent) status.textContent = 'Escolha de 1 a 10 números e toque em Sortear.';
+}
+aposta.aoMudar(atualizar);
+P.retomar('bingo');
+status.textContent = 'Escolha de 1 a 10 números e toque em Sortear.';
+atualizar();
+
+})();
+</script>
+</body>
+</html>

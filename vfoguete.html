@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Foguete ao Vivo · Parque Sorte Certa</title>
+<meta name="description" content="Todos no mesmo foguete: retire antes de ele explodir.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, Sala, Nuvem, $$ } = P;
+if (!P.iniciar({ jogo: 'vfoguete' })) return;
+const JOGO = 'vfoguete', app = document.getElementById('app'), RTP = rtpDe(JOGO), { multEm, tempoDe } = Sala;
+if (!Sala.aberta(JOGO)) {
+  app.append(h('section', { class: 'bilhete conta-cartao' }, h('h1', null, 'Sala fechada agora'), h('p', null, 'O Foguete ao Vivo está fechado neste momento. Você pode jogar o Foguete comum, ou voltar daqui a pouco.'),
+    h('div', { class: 'acoes' }, h('a', { class: 'btn btn--verde', href: 'foguete.html' }, 'Ir para o Foguete'), h('a', { class: 'btn btn--papel', href: 'salas.html' }, 'Voltar às salas'))));
+  return;
+}
+let n = -1, rd = null, ultimos = [], quadroId = 0, parts = [], robosSala = [], ultimoTick = 0;
+const ALVOS = [1.5, 2, 3, 5, 10, 25]; let alvoSel = 2;
+
+/* ----- palco ----- */
+const cv = h('canvas', { class: 'fg-cv', role: 'img', 'aria-label': 'Gráfico do voo do foguete' });
+const grande = h('div', { class: 'fg-mult', 'aria-hidden': 'true' }, '…');
+const palcoCv = h('div', { class: 'fg-palco' }, cv, grande);
+const historico = h('div', { class: 'historico-bolas h-exp', role: 'list', 'aria-label': 'Últimas explosões' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Conectando ao relógio da sala…');
+const quemEl = h('p', { class: 'sala-quem' });
+const robosEl = h('ul', { class: 'sala-robos', 'aria-label': 'Robôs de enfeite' });
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, palcoCv, historico, status, quemEl, robosEl);
+
+/* ----- controles ----- */
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: JOGO });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+const chipsAlvo = ALVOS.map(a => h('button', { type: 'button', class: 'alvo-escolha', 'data-a': String(a), 'aria-pressed': String(a === alvoSel), onclick: () => escolherAlvo(a) }, fmt.mult(a).replace(',00', '')));
+const alvoInfo = h('p', { class: 'alvo-info' });
+controles.append(h('div', { class: 'alvo-bloco' }, h('p', { class: 'alvo-titulo' }, 'Retirada automática'), h('div', { class: 'alvo-chips', role: 'group', 'aria-label': 'Retirada automática' }, ...chipsAlvo), alvoInfo));
+controles.append(h('div', { class: 'acoes-jogo' }, btnPrincipal));
+function escolherAlvo(a) { if (rd && rd.bet) return; if (rd && Sala.fase(n).nome !== 'apostas') return; alvoSel = a; pintarAlvo(); }
+let alvoTxt = '';
+function pintarAlvo() {
+  const a = rd && rd.bet ? rd.bet.alvo : alvoSel, trava = !!(rd && rd.bet) || !rd || Sala.fase(n).nome !== 'apostas';
+  chipsAlvo.forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.a) === a)); b.disabled = trava; });
+  const t = `Se o foguete chegar a ${fmt.mult(a)}, você leva ${fmt.mult(a)} da aposta. Chance de chegar lá: ${fmt.pct(RTP / a * 100, 1)}.`; if (t !== alvoTxt) { alvoTxt = t; alvoInfo.textContent = t; }
+}
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const lin = [1.5, 2, 5, 10, 100].map(m => [fmt.mult(m), fmt.pct(RTP / m * 100, m >= 100 ? 2 : 1)]);
+  return `<div class="estrutura-regras"><p>Uma rodada nova começa a cada 30 segundos, no mesmo relógio para todo mundo. Você aposta nos primeiros 11 segundos e escolhe a <b>retirada automática</b>: o multiplicador em que o foguete retira a sua aposta sozinho. Depois sai o sorteio, o foguete decola e o multiplicador sobe. Se ele chegar ao seu ponto, você leva a aposta vezes esse multiplicador. Se explodir antes, a aposta se perde. Durante o voo também dá para tocar em Retirar e sair no multiplicador daquele momento, se o foguete ainda não tiver explodido.</p>
+  <p>A retirada automática vale mesmo com a tela apagada: se você sair da sala, a rodada é acertada pelo resultado público quando você voltar e nada se perde. Dá para cancelar a aposta, com as moedas de volta, enquanto as apostas estão abertas.</p>
+  <h3>Chance de chegar longe</h3><p>A chance de o foguete passar de um multiplicador é o retorno (${fmt.pctT(RTP * 100)}) dividido por ele, então o retorno médio é ${fmt.pctT(RTP * 100)} em qualquer ponto de retirada. O foguete vai embora sozinho no teto de 100×, mais alto do que qualquer retirada automática da sala.</p>
+  ${P.tabelaRegras(['Multiplicador', 'Chance de chegar'], lin)}
+  <p>Em ${fmt.pct((1 - RTP) * 100, 1)} das rodadas o foguete explode logo na decolagem, em 1,00×.</p>
+  <h3>De onde vem o resultado</h3><p>O ponto de explosão sai de um sorteio público (drand), publicado depois que as apostas fecham. Nem o parque nem os outros jogadores sabem o resultado antes disso, e ele é o mesmo para todos. Para conferir: monte o texto <code>vfoguete:número da rodada:rodada do drand:aleatoriedade</code>, tire o SHA-256, use os 52 primeiros bits como um número u entre 0 e 1 e calcule o menor entre 100 e o maior entre 1 e retorno ÷ (1 − u), arredondado para baixo em centésimos. A sua retirada automática é escolhida antes de o sorteio existir, então nada muda o resultado depois.</p>
+  <h3>Os robôs</h3><p>Os jogadores marcados com 🤖 são só enfeite, para a sala não ficar vazia. Eles não apostam de verdade e não mudam o resultado nem as suas chances.</p></div>`;
+}
+P.jogoTopo(app, JOGO, { regras: regras() });
+
+/* ----- desenho ----- */
+let W = 0, H = 0, dpr = 1; const estrelas = Array.from({ length: 70 }, () => [Math.random(), Math.random(), 0.3 + Math.random() * 0.9]);
+function medir() { W = palcoCv.clientWidth; if (!W) return; H = Math.round(Math.min(340, W * 0.82)); dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px'; palcoCv.style.height = H + 'px'; quadro(); }
+function nave(c, x, y, ang, k, chama) {
+  c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, k);
+  c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#0A0C2A';
+  if (chama > 0) { c.fillStyle = '#FF7A1A'; c.beginPath(); c.moveTo(-14, -7); c.quadraticCurveTo(-14 - 24 * chama, 0, -14, 7); c.closePath(); c.fill(); c.fillStyle = '#FFE08A'; c.beginPath(); c.moveTo(-14, -4); c.quadraticCurveTo(-14 - 14 * chama, 0, -14, 4); c.closePath(); c.fill(); }
+  c.fillStyle = '#FFB81F'; c.beginPath(); c.moveTo(-10, -9); c.lineTo(-20, -19); c.lineTo(-2, -12); c.closePath(); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-10, 9); c.lineTo(-20, 19); c.lineTo(-2, 12); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#FFF4DA'; c.beginPath(); c.moveTo(-16, -9); c.lineTo(8, -9); c.quadraticCurveTo(24, -6, 28, 0); c.quadraticCurveTo(24, 6, 8, 9); c.lineTo(-16, 9); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#F0432F'; c.beginPath(); c.moveTo(12, -8); c.quadraticCurveTo(24, -5, 28, 0); c.quadraticCurveTo(24, 5, 12, 8); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#3FB8E8'; c.beginPath(); c.arc(-1, 0, 4.6, 0, 7); c.fill(); c.stroke();
+  c.restore();
+}
+/* o que está na tela agora: tudo vem do relógio da sala, então todo mundo vê o mesmo voo */
+function vista() {
+  const t = Sala.agora(), f = Sala.fase(n, t), r = rd, s = Math.max(0, (f.e - Sala.INICIO) / 1000);
+  const voo = !!(r && r.res && f.e >= Sala.INICIO), sFim = r && r.res ? tempoDe(r.res.crash) : 0, acabou = voo && s >= sFim;
+  const sv = voo ? (acabou ? sFim : s) : 0;
+  return { f, s: sv, m: voo ? (acabou ? r.res.crash : multEm(s)) : 1, voo, acabou };
+}
+function quadro(agora) {
+  if (!W) return;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const v = vista(), r = rd, ag = agora || performance.now(), s = v.s, m = v.m, explodiu = v.acabou && r.res && !r.res.teto;
+  const fundo = c.createLinearGradient(0, 0, 0, H); fundo.addColorStop(0, '#0B0E3A'); fundo.addColorStop(1, '#25308A'); c.fillStyle = fundo; c.fillRect(0, 0, W, H);
+  estrelas.forEach(([sx, sy, d]) => { const x = (((sx - s * 0.012 * d) % 1) + 1) % 1 * W; c.fillStyle = `rgba(255,244,218,${0.25 + d * 0.45})`; c.fillRect(x, sy * H, d * 2, d * 2); });
+  const L = 38, B = H - 28, T = 16, R = 16, pw = W - L - R, ph = B - T, sMax = Math.max(9, s * 1.12), mMax = Math.max(2.2, m * 1.2);
+  const X = t => L + t / sMax * pw, Y = mm => B - (mm - 1) / (mMax - 1) * ph;
+  c.font = '700 11px "Fira Sans", sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle'; c.lineWidth = 1;
+  const passoM = mMax > 30 ? 10 : mMax > 12 ? 5 : mMax > 5 ? 2 : mMax > 3 ? 1 : 0.5;
+  for (let g = 1 + passoM; g < mMax; g += passoM) { c.strokeStyle = 'rgba(255,244,218,.12)'; c.beginPath(); c.moveTo(L, Y(g)); c.lineTo(W - R, Y(g)); c.stroke(); c.fillStyle = 'rgba(255,244,218,.55)'; c.fillText(fmt.mult(g).replace(',00', ''), L - 6, Y(g)); }
+  c.textAlign = 'center'; c.textBaseline = 'top'; const passoS = sMax > 15 ? 5 : 2;
+  for (let g = passoS; g < sMax; g += passoS) { c.fillStyle = 'rgba(255,244,218,.5)'; c.fillText(g + 's', X(g), B + 7); }
+  c.strokeStyle = 'rgba(255,244,218,.4)'; c.lineWidth = 2; c.beginPath(); c.moveTo(L, T); c.lineTo(L, B); c.lineTo(W - R, B); c.stroke();
+  if (r && r.alvo && r.alvo < mMax) { c.save(); c.setLineDash([6, 5]); c.strokeStyle = '#12B886'; c.lineWidth = 2; c.beginPath(); c.moveTo(L, Y(r.alvo)); c.lineTo(W - R, Y(r.alvo)); c.stroke(); c.restore(); c.fillStyle = '#7CF0C2'; c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('seu ponto ' + fmt.mult(r.alvo).replace(',00', ''), W - R - 4, Y(r.alvo) - 3); }
+  const eu = r && r.sacou != null, cor = explodiu ? '#F0432F' : v.acabou ? '#12B886' : eu ? '#12B886' : '#FFB81F';
+  let px = X(0), py = Y(1), ang = -0.35;
+  if (v.voo) {
+    const nn = 90; c.beginPath(); c.moveTo(X(0), Y(1));
+    for (let i = 1; i <= nn; i++) { const t = s * i / nn; c.lineTo(X(t), Y(multEm(t))); }
+    px = X(s); py = Y(m); c.lineTo(px, py);
+    const area = c.createLinearGradient(0, py, 0, B); area.addColorStop(0, cor + '55'); area.addColorStop(1, cor + '00');
+    c.save(); c.lineTo(px, B); c.lineTo(X(0), B); c.closePath(); c.fillStyle = area; c.fill(); c.restore();
+    c.beginPath(); c.moveTo(X(0), Y(1)); for (let i = 1; i <= nn; i++) { const t = s * i / nn; c.lineTo(X(t), Y(multEm(t))); }
+    c.strokeStyle = cor; c.lineWidth = 5; c.lineCap = 'round'; c.stroke();
+    const d1 = Y(multEm(s + 0.05)) - py, d0 = X(s + 0.05) - px; ang = Math.atan2(d1, d0);
+  }
+  if (r && r.saiuS != null) { const sx = X(r.saiuS), sy = Y(multEm(r.saiuS)); c.beginPath(); c.arc(sx, sy, 7, 0, 7); c.fillStyle = '#12B886'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#0A0C2A'; c.stroke(); }
+  if (!explodiu) nave(c, px, py - (v.voo ? 0 : 6), ang, Math.min(1.15, W / 330), v.voo && !v.acabou ? 0.7 + 0.3 * Math.sin(ag / 60) : 0);
+  parts = parts.filter(p => p.v > 0);
+  parts.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.v -= 0.022; c.globalAlpha = Math.max(0, p.v); c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r * p.v + 1, 0, 7); c.fill(); }); c.globalAlpha = 1;
+  /* texto grande */
+  const f = v.f; let txt = '…', cls = 'fg-mult';
+  if (!rd || rd.erro) txt = rd && rd.erro ? 'Sem sorteio' : '…';
+  else if (f.nome === 'apostas') { txt = Math.ceil(f.faltaFecha / 1000) + ' s'; cls += ' conta'; }
+  else if (f.nome === 'sorteio' || (f.nome === 'jogo' && !rd.res)) { txt = 'Sorteando…'; cls += ' conta'; }
+  else if (v.acabou) { txt = r.res.teto ? fmt.mult(100) : fmt.mult(r.res.crash); cls += explodiu ? ' ruim' : ' bom'; }
+  else if (v.voo) txt = fmt.mult(Math.max(1, m)); else txt = Math.ceil(f.faltaFim / 1000) + ' s';
+  if (grande.textContent !== txt) grande.textContent = txt; if (grande.className !== cls) grande.className = cls;
+}
+function estourar(x, y) { for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 4.5; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, r: 3 + Math.random() * 5, v: 1, c: ['#FFB81F', '#FF7A1A', '#F0432F', '#FFF4DA'][i % 4] }); } }
+
+/* ----- a rodada ----- */
+function novaRodada(nn) {
+  if (n !== -1) Sala.acertar();
+  n = nn; rd = { n, bet: null, res: null, pedido: false, fim: false, sacou: null, saiuS: null, erro: false, alvo: 0 };
+  robosSala = []; robosEl.replaceChildren(); status.textContent = ''; parts = [];
+  const p = Eco.pendentes(JOGO).find(x => x.info && x.info.n === nn && x.est === 'aberta'); if (p) { rd.bet = { id: p.id, ap: p.ap, alvo: (p.info && p.info.alvo) || 2 }; rd.alvo = rd.bet.alvo; alvoSel = rd.bet.alvo; }
+  if (rd.bet) aposta.definir(rd.bet.ap);
+  atualizar();
+}
+function pedirResultado() {
+  const nn = n; rd.pedido = true;
+  Sala.resultado(JOGO, nn, 8000).then(res => {
+    if (rd.n !== nn) return; rd.res = res;
+    if (rd.bet && !rd.bet.decidida) { const b = rd.bet, pg = res.crash >= b.alvo ? pagar(b.ap, b.alvo) : 0; Eco.decidir(b.id, pg, { crash: res.crash, alvo: b.alvo, n }); b.decidida = true; b.pg = pg; }
+    robosSala = Sala.robos(JOGO, res, 5); pintarRobos(); atualizar();
+  }).catch(() => {
+    if (rd.n !== nn) return; rd.erro = true;
+    if (rd.bet) { Eco.cancelar(rd.bet.id); rd.bet = null; }
+    status.textContent = 'O sorteio público não respondeu. Esta rodada foi cancelada e as apostas voltaram inteiras.'; atualizar();
+  });
+}
+function apostar() {
+  const f = Sala.fase(n);
+  if (f.nome !== 'apostas' || rd.bet) return;
+  const ap = aposta.valor(), alvo = alvoSel, id = Eco.apostar(JOGO, ap, { sala: true, n, alvo });
+  if (!id) return; rd.bet = { id, ap, alvo }; rd.alvo = alvo;
+  status.textContent = `Aposta feita! O foguete retira sozinho em ${fmt.mult(alvo)}. O sorteio sai quando as apostas fecharem.`; atualizar();
+}
+function cancelarAposta() {
+  if (!rd.bet || Sala.fase(n).nome !== 'apostas') return;
+  Eco.cancelar(rd.bet.id); rd.bet = null; status.textContent = 'Aposta cancelada. As moedas voltaram.'; atualizar();
+}
+function retirar() {
+  const v = vista(); if (!rd.bet || !rd.res || !v.voo || v.acabou || rd.sacou != null) return;
+  const m = Math.floor(multEm(v.f.e / 1000 - Sala.INICIO / 1000) * 100) / 100;
+  if (m >= rd.res.crash) return;   /* já passou do ponto: o tick cuida da explosão */
+  UI.tensao(0); rd.sacou = m; rd.saiuS = (v.f.e - Sala.INICIO) / 1000;
+  const pg = pagar(rd.bet.ap, m); Eco.decidir(rd.bet.id, pg, { saiu: m, crash: rd.res.crash, n }); const res = Eco.encerrar(rd.bet.id); rd.bet = null;
+  status.textContent = `Você saiu em ${fmt.mult(m)} e ganhou ${fmt.moedas(res.lucro)} moedas. A rodada continua para quem ficou.`;
+  UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', fmt.mult(m)); atualizar();
+}
+function sacarNoAlvo() {
+  const b = rd.bet; if (!b) return; rd.sacou = b.alvo; rd.saiuS = tempoDe(b.alvo); rd.bet = null;
+  const res = Eco.encerrar(b.id); UI.tensao(0); if (!res) return;
+  status.textContent = `Retirada automática em ${fmt.mult(b.alvo)}: você ganhou ${fmt.moedas(res.lucro)} moedas. A rodada continua para quem ficou.`;
+  UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', fmt.mult(b.alvo)); atualizar();
+}
+function terminarVoo() {
+  rd.fim = true; const r = rd.res, explode = !r.teto;
+  ultimos.unshift(r.teto ? 100 : r.crash); ultimos = ultimos.slice(0, 12); pintarHistorico();
+  if (rd.bet && rd.bet.pg > 0) sacarNoAlvo();   /* a página ficou em segundo plano: a retirada automática vale do mesmo jeito */
+  if (explode) { estourar(W * 0.5, H * 0.45); Som.tocar('explosao'); Som.vibrar([60, 30, 90]); }
+  if (rd.bet) {
+    const b = rd.bet; rd.bet = null; const res = Eco.encerrar(b.id);
+    status.textContent = `O foguete explodiu em ${fmt.mult(r.crash)}, antes do seu ponto de ${fmt.mult(b.alvo)}. A aposta se perdeu.`;
+    if (res) { UI.tremer(palco, 3); UI.clarao('#FF8A3D', 420); UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', `Explodiu em ${fmt.mult(r.crash)}`); UI.celebrar(res, palco); }
+  } else if (rd.sacou == null) status.textContent = r.teto ? 'O foguete foi embora no teto de 100×.' : `O foguete explodiu em ${fmt.mult(r.crash)}.`;
+  pintarRobos(); atualizar();
+}
+function acaoPrincipal() {
+  const f = Sala.fase(n);
+  if (f.nome === 'apostas') { if (rd.bet) cancelarAposta(); else apostar(); return; }
+  if (rd.bet) retirar();
+}
+function pintarHistorico() { historico.replaceChildren(...ultimos.map(m => h('span', { class: 'bolinha ' + (m < 2 ? 's1' : m < 10 ? 's3' : 's2'), role: 'listitem', title: 'Explodiu em ' + fmt.mult(m) }, fmt.mult(m).replace(',00', '')))); }
+function pintarRobos() {
+  if (!robosSala.length || !rd) { robosEl.replaceChildren(); return; }
+  const v = vista(), crash = rd.res && rd.res.crash;
+  robosEl.replaceChildren(...robosSala.map(b => {
+    let txt = `apostou ${fmt.num(b.ap)}`, cls = '';
+    if (v.voo && b.saiu && v.m >= b.alvo) { txt = `saiu em ${fmt.mult(b.alvo)}`; cls = 'bom'; }
+    else if (v.acabou && !b.saiu) { txt = 'explodiu junto'; cls = 'ruim'; }
+    return h('li', { class: cls }, h('span', { class: 'tag-robo' }, '🤖'), h('b', null, b.nome), h('small', null, txt));
+  }));
+}
+
+/* ----- tela ----- */
+function atualizar() {
+  if (!rd) return;
+  const f = Sala.fase(n), v = vista(); let rot = '', cls = 'verde', desab = false;
+  if (rd.erro) { rot = 'Sem sorteio agora'; cls = 'papel'; desab = true; }
+  else if (f.nome === 'apostas') { if (rd.bet) { rot = `Cancelar aposta · ${fmt.moedas(rd.bet.ap)}`; cls = 'papel'; } else rot = `Apostar · ${fmt.moedas(aposta.valor())} · retira em ${fmt.mult(alvoSel).replace(',00', '')}`; }
+  else if (rd.bet && v.voo && !v.acabou) { const m = Math.floor(multEm(f.e / 1000 - Sala.INICIO / 1000) * 100) / 100; rot = `Retirar ${fmt.moedas(pagar(rd.bet.ap, m))}`; cls = 'mostarda'; }
+  else if (rd.bet) { rot = 'Aguarde o sorteio…'; cls = 'papel'; desab = true; }
+  else if (f.nome === 'sorteio') { rot = 'Sorteando…'; cls = 'papel'; desab = true; }
+  else { rot = `Próxima rodada em ${Math.ceil(f.faltaFim / 1000)} s`; cls = 'papel'; desab = true; }
+  if (btnPrincipal.textContent !== rot) btnPrincipal.textContent = rot;
+  const nova = `btn btn--${cls} btn--grande btn--cheio`; if (btnPrincipal.className !== nova) btnPrincipal.className = nova; btnPrincipal.disabled = desab;
+  aposta.travar(!!rd.bet || f.nome !== 'apostas'); pintarAlvo();
+}
+function tick() {
+  const nn = Sala.slotDe(Sala.agora());
+  if (nn !== n) novaRodada(nn);
+  const f = Sala.fase(n);
+  if (f.e >= Sala.SORTEIO && !rd.pedido) pedirResultado();
+  const v = vista();
+  if (rd.bet && rd.bet.pg > 0 && rd.res && v.voo && !rd.fim && v.m >= rd.bet.alvo) sacarNoAlvo();
+  if (v.acabou && !rd.fim && rd.res) terminarVoo();
+  if (rd.res && !rd.fim && v.voo) {
+    UI.tensao(rd.bet ? (v.m >= 12 ? 3 : v.m >= 5 ? 2 : v.m >= 2 ? 1 : 0) : 0);
+    const q = Math.floor(v.s * 4); if (rd.bet && q !== ultimoTick) { ultimoTick = q; Som.tocar('tick', Math.min(30, Math.floor(v.m * 3))); }
+    if (Math.floor(v.s * 2) !== rd.rob) { rd.rob = Math.floor(v.s * 2); pintarRobos(); }
+  } else if (rd.fim) UI.tensao(0);
+  if (f.nome === 'apostas' && Math.ceil(f.faltaFecha / 1000) !== rd.cont) { rd.cont = Math.ceil(f.faltaFecha / 1000); if (rd.cont <= 3 && !rd.bet) Som.tocar('clique'); }
+  atualizar();
+}
+function laco(agora) { quadroId = 0; quadro(agora); tick(); if (!document.hidden) quadroId = requestAnimationFrame(laco); }
+const cicla = () => { if (!quadroId && !document.hidden) quadroId = requestAnimationFrame(laco); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); cicla(); } });
+setInterval(() => { if (document.hidden) tick(); }, 500);
+aposta.aoMudar(() => atualizar());
+
+/* quem está na sala (só aparece com a conta ligada) e o histórico das rodadas anteriores */
+async function contar() { const q = await Nuvem.contarOnline(JOGO); quemEl.textContent = q == null ? '' : q <= 1 ? '👥 Você está sozinho aqui agora. Os robôs 🤖 fazem companhia.' : `👥 ${q} pessoas na sala agora.`; }
+(async () => {
+  await Sala.calibrar();
+  P.retomar(JOGO); Sala.acertar();
+  status.textContent = 'Aposte na rodada que está abrindo.';
+  novaRodada(Sala.slotDe(Sala.agora()));
+  const antes = []; for (let k = 8; k >= 1; k--) antes.push(Sala.resultado(JOGO, n - k).then(r => r.teto ? 100 : r.crash).catch(() => null));
+  Promise.all(antes).then(l => { ultimos = l.filter(x => x != null).reverse().concat(ultimos).slice(0, 12); pintarHistorico(); });
+  contar(); setInterval(contar, 25000);
+  tick(); medir(); cicla();
+  if (window.ResizeObserver) new ResizeObserver(() => medir()).observe(palcoCv); else window.addEventListener('resize', medir);
+})();
+
+})();
+</script>
+</body>
+</html>

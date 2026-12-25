@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Duelo do Oeste · Parque Sorte Certa</title>
+<meta name="description" content="Treino grátis: atire primeiro quando o sinal abrir.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, UI, Som, fmt, clamp, esperar, concluirTreino, cartaoTreino, Mesa } = P;
+if (!P.iniciar({ jogo: 'oeste' })) return;
+const LIM = P.Prem.TREINO_LIM, NIVEIS = [{ k: 'facil', nome: 'Fácil', ms: 520 }, { k: 'normal', nome: 'Normal', ms: 400 }, { k: 'dificil', nome: 'Difícil', ms: 320 }], SIGMA = 50, VENCER = 2;
+let nivel = NIVEIS[1], estado = 'parado', robo = Mesa.robos(1, MAT.R_LOCAL)[0], placar = [0, 0], rodadas = [], timer = 0, tSinal = 0, reacRobo = 0, pontos = 0;
+
+const sinal = h('b', { class: 'oeste-sinal' }, 'Pronto?'), sub = h('span', { class: 'oeste-sub' }, 'Aperte Começar. Quando aparecer FOGO!, toque antes do robô.');
+const nomeEu = h('span', null, 'Você'), nomeRobo = h('span', null, robo.nome);
+const placarEu = h('b', { class: 'num' }, '0'), placarRobo = h('b', { class: 'num' }, '0');
+const cenaFilhos = [
+  h('div', { class: 'oeste-ceu', 'aria-hidden': 'true' }, h('i', { class: 'oeste-sol' }), h('i', { class: 'oeste-nuvem n1' }), h('i', { class: 'oeste-nuvem n2' })),
+  h('div', { class: 'oeste-chao', 'aria-hidden': 'true' }, h('i', { class: 'oeste-cacto c1' }, '🌵'), h('i', { class: 'oeste-cacto c2' }, '🌵')),
+  h('div', { class: 'oeste-lado eu', 'aria-hidden': 'true' }, h('span', { class: 'oeste-cowboy' }, '🤠'), h('span', { class: 'oeste-tiro' }, '💥')),
+  h('div', { class: 'oeste-lado ele', 'aria-hidden': 'true' }, h('span', { class: 'oeste-cowboy' }, '🤖'), h('span', { class: 'oeste-tiro' }, '💥')),
+  h('div', { class: 'oeste-faixa' }, sinal, sub)];
+const cena = h('button', { class: 'oeste-cena', type: 'button', 'aria-live': 'polite' }, ...cenaFilhos);
+const placarEl = h('div', { class: 'oeste-placar' }, h('div', null, nomeEu, placarEu), h('div', { class: 'oeste-de' }, 'melhor de 3'), h('div', null, nomeRobo, placarRobo));
+const tempos = h('p', { class: 'oeste-tempos', 'aria-live': 'polite' }, 'Sua reação: —');
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Treino grátis: sem aposta.');
+const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Dificuldade' }, NIVEIS.map(n => h('button', { type: 'button', 'aria-pressed': String(n === nivel), 'data-k': n.k, onclick: () => { if (estado === 'parado' || estado === 'fim') { nivel = n; Som.tocar('clique'); ver(); } } }, n.nome)));
+const dicaN = h('p', { class: 'dica' });
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: comecar }, 'Começar');
+const { palco } = P.montarJogo('oeste', { treino: true, palco: [placarEl, cena, tempos, status], opcoes: [h('div', null, h('div', { class: 'rotulo-campo' }, 'Quão rápido é o robô'), seg), dicaN], botoes: [btn], regras: regras() });
+
+function regras() {
+  return `<div class="estrutura-regras"><p>É um duelo contra um robô, em melhor de 3 rodadas: quem ganhar 2 rodadas vence. Em cada rodada, a tela fica em "Mão na arma…" por um tempo sorteado. Quando aparecer <b>FOGO!</b>, toque o mais rápido que puder: quem reagir primeiro ganha a rodada. Tocar antes do sinal é um tiro precipitado e perde a rodada. Se você não tocar em 1,5 segundo, o robô atira primeiro.</p>
+  <h3>O robô</h3><p>O robô aparece sempre com o aviso 🤖 e tem um tempo de reação fixo por dificuldade, com uma pequena variação sorteada de ${SIGMA} ms para mais ou para menos: ${NIVEIS.map(n => `${n.nome} ${n.ms} ms`).join(', ')}. Ele não vê a tela nem o seu toque, e nada muda a favor dele durante o duelo.</p>
+  <h3>Pontos e moedas</h3><p>Cada rodada ganha vale 25 pontos, e vencer o duelo vale mais 30: de 0 a 80 pontos. A cada 5 pontos você ganha 1 moeda, até ${LIM.porRodada} por partida e ${LIM.porDia} por dia somando todos os treinos. Uma partida sem nenhum ponto não conta.</p>
+  <p>Treino grátis: não existe aposta, e o resultado depende só dos seus reflexos. Partidas coladas umas nas outras, ou em excesso no mesmo dia, rendem só um pouco de XP.</p></div>`;
+}
+function ver() {
+  seg.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === nivel.k)); b.disabled = !(estado === 'parado' || estado === 'fim'); });
+  dicaN.textContent = `${nivel.nome}: o robô reage em torno de ${nivel.ms} ms. A maioria das pessoas reage entre 250 e 350 ms.`;
+  const jogando = !(estado === 'parado' || estado === 'fim'); btn.disabled = jogando; btn.textContent = jogando ? 'Duelando…' : estado === 'fim' ? 'Jogar de novo' : 'Começar';
+  placarEu.textContent = String(placar[0]); placarRobo.textContent = String(placar[1]);
+}
+function rodaGauss() { let u = 0; while (u === 0) u = P.rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * P.rand()); }
+function cenaClasse(c) { cena.className = 'oeste-cena ' + (c || ''); }
+function falar(a, b) { sinal.textContent = a; sub.textContent = b || ''; }
+
+function comecar() {
+  if (!(estado === 'parado' || estado === 'fim')) return;
+  robo = Mesa.robos(1, MAT.R_LOCAL)[0]; nomeRobo.textContent = robo.nome; placar = [0, 0]; rodadas = []; pontos = 0; tempos.textContent = 'Sua reação: —'; if (cena.firstChild !== cenaFilhos[0]) cena.replaceChildren(...cenaFilhos); Som.tocar('clique'); proxima();
+}
+function proxima() {
+  clearTimeout(timer); estado = 'espera'; cenaClasse('espera'); falar('Mão na arma…', 'Não toque ainda'); ver();
+  timer = setTimeout(fogo, 1300 + P.rand() * 2700);
+}
+function fogo() {
+  estado = 'fogo'; cenaClasse('fogo'); falar('FOGO!', ''); Som.tocar('queda'); Som.clack(14); UI.clarao('#FFE29A', 140); Som.vibrar(25);
+  requestAnimationFrame(() => { tSinal = performance.now(); });
+  reacRobo = Math.max(170, Math.round(nivel.ms + rodaGauss() * SIGMA));
+  /* se o jogador não tocar, o robô atira no tempo dele (ou em 1,5 s, o que vier depois) */
+  timer = setTimeout(() => resolver(null), Math.max(1500, reacRobo + 120));
+}
+function tocou(ev) {
+  if (estado === 'espera') return resolver('cedo');
+  if (estado !== 'fogo') return;
+  const t = (ev && ev.timeStamp ? Math.min(ev.timeStamp, performance.now()) : performance.now()) - tSinal, ms = Math.round(t);
+  if (ms < 90) return resolver('cedo');
+  resolver(ms);
+}
+async function resolver(reacao) {
+  if (estado !== 'espera' && estado !== 'fogo') return;
+  clearTimeout(timer); estado = 'tiro'; ver();
+  let euGanho, txt, msg;
+  if (reacao === 'cedo') { euGanho = false; txt = 'Tiro precipitado!'; msg = 'Você atirou antes do sinal e perdeu a rodada.'; }
+  else if (reacao === null) { euGanho = false; txt = 'Tarde demais'; msg = `${robo.nome} atirou primeiro (${reacRobo} ms).`; }
+  else { euGanho = reacao < reacRobo; txt = euGanho ? 'Acertou!' : `${robo.nome} foi mais rápido`; msg = `Você ${reacao} ms · ${robo.nome} ${reacRobo} ms`; tempos.textContent = `Sua reação: ${reacao} ms · robô ${reacRobo} ms`; }
+  rodadas.push({ reacao, robo: reacRobo, ganhou: euGanho });
+  if (euGanho) placar[0]++; else placar[1]++;
+  cenaClasse(euGanho ? 'tiro-eu' : 'tiro-ele'); falar(txt, msg); Som.tocar(euGanho ? 'bomba' : 'perda'); Som.vibrar(euGanho ? [30, 20, 60] : 90); UI.tremer(palco, euGanho ? 1 : 2);
+  if (euGanho) UI.flutuar(cena, '+25', 'ganha');
+  ver(); await esperar(1500);
+  if (placar[0] >= VENCER || placar[1] >= VENCER) return fim();
+  proxima();
+}
+function fim() {
+  estado = 'fim'; const venceu = placar[0] >= VENCER; pontos = placar[0] * 25 + (venceu ? 30 : 0);
+  const r = concluirTreino('oeste', pontos, { nivel: nivel.k, placar: placar.slice(), reacoes: rodadas.map(x => x.reacao), robo: rodadas.map(x => x.robo) });
+  cenaClasse('fim'); cena.replaceChildren(cartaoTreino(r.pontos, venceu ? `Você venceu o duelo por ${placar[0]} a ${placar[1]}` : `${robo.nome} venceu por ${placar[1]} a ${placar[0]}`, r.texto));
+  status.textContent = r.texto; if (r.res && r.res.moedas) UI.flutuar(cena, '+' + r.res.moedas, 'ganha'); ver();
+}
+cena.addEventListener('pointerdown', ev => { ev.preventDefault(); if (estado === 'fim' || estado === 'parado' || estado === 'tiro') return; tocou(ev); });
+cena.addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && !ev.repeat) { ev.preventDefault(); if (estado === 'fim' || estado === 'parado') comecar(); else tocou(); } });
+cena.addEventListener('click', ev => ev.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden && (estado === 'espera' || estado === 'fogo')) { clearTimeout(timer); estado = 'pausa'; cenaClasse('espera'); falar('Duelo pausado', 'Toque para recomeçar a rodada.'); ver(); } });
+cena.addEventListener('pointerup', () => { if (estado === 'pausa') proxima(); });
+ver();
+
+})();
+</script>
+</body>
+</html>

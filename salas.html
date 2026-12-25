@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ao vivo · Parque Sorte Certa</title>
+<meta name="description" content="Salas em que todo mundo vê o mesmo resultado ao mesmo tempo.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, JOGOS, ORDEM_SALAS, Sala, Nuvem, UI, fmt, rtpDe } = P;
+if (!P.iniciar({ pagina: 'salas' })) return;
+const app = document.getElementById('app');
+const FASES = { apostas: 'Apostas abertas', sorteio: 'Sorteando…', jogo: 'Rodada rolando', depois: 'Rodada encerrada', antes: '…' };
+
+function cartao(id) {
+  const j = JOGOS[id], fechada = !Sala.aberta(id), faseEl = h('b', { class: 'sala-fase' }), cont = h('span', { class: 'sala-cont num' });
+  const a = h('a', { class: 'sala-card' + (fechada ? ' fechada' : ''), id, href: fechada ? '#' + id : id + '.html', style: { '--cor': j.cor }, 'aria-label': `${j.nome}. ${j.desc}.` },
+    h('span', { class: 'sala-arte', html: P.arte(id) }),
+    h('span', { class: 'sala-info' }, h('b', { class: 'sala-nome' }, j.nome), h('small', null, j.desc), h('span', { class: 'sala-estado' }, fechada ? h('b', { class: 'sala-fase' }, 'Sala fechada agora') : [faseEl, ' ', cont]), h('small', null, 'Retorno ' + P.rtpTexto(id))),
+    h('span', { class: 'sala-entrar' }, fechada ? 'Fechada' : 'Entrar'));
+  a.tick = () => { if (fechada) return; const n = Sala.slotDe(Sala.agora()), f = Sala.fase(n); faseEl.textContent = FASES[f.nome] || ''; cont.textContent = '· ' + (f.nome === 'apostas' ? `fecham em ${Math.ceil(f.faltaFecha / 1000)} s` : `próxima em ${Math.ceil(f.faltaFim / 1000)} s`); a.dataset.fase = f.nome; };
+  return a;
+}
+const cartoes = ORDEM_SALAS.map(cartao);
+app.append(
+  h('div', { class: 'premios-topo' }, h('h1', null, 'Ao vivo'), h('p', null, 'Uma rodada nova a cada 30 segundos, no mesmo relógio para todos. O resultado sai de um sorteio público e é igual para todo mundo.')),
+  h('div', { class: 'salas-lista' }, ...cartoes),
+  h('section', { class: 'bilhete sala-como' }, h('h2', null, 'Como funciona'),
+    h('p', null, 'Nos primeiros 11 segundos de cada rodada você aposta. Quando as apostas fecham, sai um sorteio público (drand) que ninguém controla, nem o parque. Todos os jogadores calculam o mesmo resultado a partir dele.'),
+    h('p', null, 'Os jogadores marcados com 🤖 são só enfeite, para a sala não ficar vazia. Eles não apostam de verdade e não mudam o resultado nem as suas chances.'),
+    h('p', { class: 'dica' }, 'Nas salas as moedas são virtuais, como em todo o parque. Se você sair depois de apostar, a aposta continua valendo; só ganha quem retira a tempo ou acertou a cor.')));
+(async () => { await Sala.calibrar(); const t = () => cartoes.forEach(c => c.tick()); t(); setInterval(t, 500); })();
+
+})();
+</script>
+</body>
+</html>

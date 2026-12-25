@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prêmios · Parque Sorte Certa</title>
+<meta name="description" content="Presente diário, missões, roteiro, passaporte, níveis, roda, conquistas e prateleira de figurinhas.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app" class="estreito"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Prem, Eco, UI, Som, fmt, ic, esperar, TEMAS, RARIDADES, JOGOS, FAIXAS, ORDEM_JOGOS, ORDEM_MESAS, ORDEM_TREINO, TODOS_SELOS } = P;
+if (!P.iniciar({ pagina: 'premios' })) return;
+let S = P.estado(); const A = P.A, app = document.getElementById('app');
+const ABAS = [['presente', 'Presente'], ['missoes', 'Missões'], ['prateleira', 'Prateleira'], ['niveis', 'Níveis'], ['roda', 'Roda'], ['conquistas', 'Conquistas']];
+let aba = (location.hash || '#presente').slice(1); if (!ABAS.some(a => a[0] === aba)) aba = 'presente';
+let girando = false, rotRoda = 0;
+
+const abasEl = h('div', { class: 'abas', role: 'tablist', 'aria-label': 'Seções da Barraca de Prêmios' });
+const painel = h('section', { class: 'painel-aba', role: 'tabpanel' });
+const resumo = h('div', { class: 'premios-resumo' });
+app.append(h('div', { class: 'premios-topo' }, h('h1', null, 'Barraca de Prêmios'), h('p', null, 'Tudo aqui é de graça e rende moedas virtuais, bilhetes e figurinhas.')), resumo, abasEl, painel);
+
+const lumi = c => { const n = parseInt(c.slice(1), 16), f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
+const corSobre = c => { const l = lumi(c); return (l + 0.05) / 0.059 > 1.05 / (l + 0.05) ? '#121538' : '#fff'; };
+const pilula = rk => h('span', { class: 'raridade', style: { background: RARIDADES[rk].cor, color: corSobre(RARIDADES[rk].cor) } }, RARIDADES[rk].nome);
+const tempoAmanha = () => fmt.tempo(P.msAteAmanha());
+const recTxt = r => (r ? Prem.txtRec(r.moedas != null || r.bilhetes != null ? { m: r.moedas, b: r.bilhetes } : r) : '');
+const quartos = q => { const i = Math.floor(q / 4), r = q % 4, f = { 1: '¼', 2: '½', 3: '¾' }[r] || ''; return (i ? i : '') + (i && f ? ' e ' : '') + f + (q >= 8 || (i && !f) ? (i === 1 && !f ? ' bilhete' : ' bilhetes') : ' de bilhete'); };
+const barra = pct => h('div', { class: 'barra', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(pct) }, h('i', { style: { '--w': Math.max(0, Math.min(100, pct)) + '%' } }));
+function festa(msg, tipo, qtd) { Som.tocar('moeda'); UI.confete({ qtd: qtd || 40, moedas: true }); if (msg) UI.toast(msg, tipo || 'moeda'); }
+
+function pontoAba(id) {
+  if (id === 'presente') return !Prem.presente().pegou || Prem.cofre().pronto;
+  if (id === 'roda') return Prem.rodaDisponivel();
+  if (id === 'missoes') { const m = Prem.missoes(), c = Prem.cadeia(); return [].concat(m.diarias, m.semanais, m.mensais).some(x => x.pronta) || m.bauDia.pronto || m.bauSem.pronto || (!c.feito && c.pronta); }
+  if (id === 'prateleira') return S.bilhetes > 0 || S.pacotes > 0 || Prem.marcosProntos().length > 0;
+  return false;
+}
+function pintarAbas() {
+  abasEl.replaceChildren(...ABAS.map(([id, nome]) => h('button', { type: 'button', role: 'tab', id: 'aba-' + id, 'aria-selected': String(id === aba), 'aria-controls': 'painel', class: 'aba' + (pontoAba(id) ? ' com-ponto' : ''), onclick: () => { aba = id; history.replaceState(null, '', '#' + id); Som.tocar('clique'); tudo(); } }, nome)));
+  painel.setAttribute('aria-labelledby', 'aba-' + aba); painel.id = 'painel';
+  resumo.replaceChildren(...[
+    h('span', { class: 'chip-resumo' }, h('i', { html: ic('moeda') }), h('b', null, fmt.moedas(S.saldo))),
+    h('span', { class: 'chip-resumo' }, h('i', null, '🎟️'), h('b', null, String(S.bilhetes)), h('small', null, S.bilhetes === 1 ? 'bilhete' : 'bilhetes')),
+    S.pacotes ? h('span', { class: 'chip-resumo' }, h('i', null, '🎁'), h('b', null, String(S.pacotes)), h('small', null, S.pacotes === 1 ? 'pacote raro' : 'pacotes raros')) : null].filter(Boolean));
+}
+
+/* ===== Presente ===== */
+function abaPresente() {
+  const st = Prem.presente(), pr = st.premios;
+  const dias = pr.map((p, i) => {
+    const feito = st.pegou ? i < ((st.seq - 1) % 7) + 1 : i < st.idx, hoje = !st.pegou && i === st.idx;
+    return h('li', { class: 'dia-cartao' + (feito ? ' feito' : '') + (hoje ? ' hoje' : '') }, h('b', null, 'Dia ' + (i + 1)), h('span', { class: 'dia-valor' }, fmt.num(p.moedas)), h('small', null, 'moedas'), p.bilhetes ? h('span', { class: 'dia-bilhete' }, `+${p.bilhetes} 🎟️`) : null, feito ? h('i', { class: 'dia-ok', html: ic('check') }) : null);
+  });
+  const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', disabled: st.pegou, onclick: () => {
+    const r = Prem.pegarPresente(); if (!r) return;
+    festa(`Presente do dia: ${recTxt(r)}.`, 'moeda', 70);
+    if (r.usouEscudo) UI.toast('O escudo da semana salvou a sua sequência.', 'ok');
+    if (r.marco) UI.janela({ titulo: `${r.marco.n} dias seguidos!`, corpo: h('div', { class: 'resultado-roda' }, h('b', null, Prem.txtRec(r.marco.rec)), h('p', null, 'Prêmio por não perder o parque de vista. Volte amanhã!')), botoes: [{ rotulo: 'Beleza', tipo: 'verde' }] });
+    tudo();
+  } }, st.pegou ? 'Presente de hoje já pego' : `Pegar ${fmt.num(pr[st.idx].moedas)} moedas${pr[st.idx].bilhetes ? ' e ' + pr[st.idx].bilhetes + ' 🎟️' : ''}`);
+  const escudoTxt = st.escudo ? 'Você perdeu um dia, mas o escudo da semana vai salvar a sua sequência quando pegar o presente de hoje.' : st.escudoLivre ? 'Escudo da semana disponível: se você perder 1 dia, a sequência não quebra.' : 'O escudo desta semana já foi usado. Ele volta na semana que vem.';
+  const marcos = Prem.PRESENCA.map(m => { const ok = S.presente.marcos.indexOf(m.n) >= 0; return h('li', { class: ok ? 'ok' : '' }, h('b', null, `${m.n} dias`), h('span', null, Prem.txtRec(m.rec)), ok ? h('i', { class: 'feito', html: ic('check') }) : h('small', null, st.seq >= m.n ? 'a caminho' : `faltam ${m.n - st.seq}`)); });
+  const c = Prem.cofre(), r = A.recarga;
+  const cofre = h('div', { class: 'bilhete' }, h('h2', null, 'Cofrinho do parque'), h('p', null, `Enquanto você está fora, o cofrinho junta ${fmt.num(A.cofre.moedasPorMinuto * 60)} moedas por hora, até ${fmt.num(c.maximo)}. É só voltar e pegar.`), barra(c.moedas / c.maximo * 100),
+    h('p', { class: 'dica' }, c.cheio ? 'Cheio! Pegue para ele começar a juntar de novo.' : c.pronto ? `Já tem ${fmt.num(c.moedas)} moedas. Cheio em ${fmt.tempo(c.minCheio * 60000)}.` : `Junte pelo menos ${fmt.num(A.cofre.minimo)} moedas para pegar.`),
+    h('button', { class: 'btn btn--mostarda btn--cheio', type: 'button', disabled: !c.pronto, onclick: () => { const n = Prem.pegarCofre(); if (n) { festa(`Cofrinho: +${fmt.num(n)} moedas.`, 'moeda', 30); tudo(); } } }, c.pronto ? `Pegar ${fmt.num(c.moedas)} moedas` : 'Cofrinho ainda enchendo'));
+  const instalar = !P.instalado() && !S.perfil.instalou ? h('div', { class: 'bilhete instalar-card' }, h('h2', null, 'Leve o parque no bolso'), h('p', null, `Instale o app e ganhe de presente ${fmt.num(A.instalar.moedas)} moedas, ${A.instalar.bilhetes} bilhetes e o avatar 📱. O parque abre em tela cheia e funciona até sem internet.`), h('button', { class: 'btn btn--roxo btn--cheio', type: 'button', onclick: P.instalar }, h('span', { html: ic('baixar') }), 'Instalar o app')) : null;
+  return h('div', { class: 'aba-conteudo' },
+    h('div', { class: 'bilhete' }, h('h2', null, 'Presente do dia'), h('p', null, st.pegou ? `Volte amanhã para o próximo. Falta ${tempoAmanha()}.` : 'Entre todo dia e o presente cresce. Passou de 7, volta ao começo, mas a sequência continua contando.'), h('ol', { class: 'dias-presente' }, dias),
+      h('p', { class: 'escudo-linha' }, h('span', { html: ic('escudo') }), escudoTxt), h('p', { class: 'dica' }, `Sequência atual: ${st.seq} ${st.seq === 1 ? 'dia' : 'dias'}. Melhor: ${S.presente.melhor}.`)), btn,
+    h('div', { class: 'bilhete' }, h('h2', null, 'Prêmios de sequência'), h('p', null, 'Quanto mais dias seguidos, maior o prêmio extra.'), h('ul', { class: 'marcos-dias' }, marcos)),
+    cofre, instalar,
+    h('div', { class: 'bilhete' }, h('h2', null, 'Ficou sem moedas?'), h('p', null, `Com menos de ${fmt.num(r.abaixoDe)} moedas e nenhuma rodada aberta, a cada ${r.minutos} minutos você pode pegar ${fmt.num(r.valor)} moedas grátis, pelo botão no topo da tela. O relógio só recomeça quando você pega.`)));
+}
+
+/* ===== Roda ===== */
+const POR = ['#F0432F', '#FFB81F', '#12B886', '#FF7EB6'];
+function rodaSvg() {
+  const n = Prem.RODA.length, passo = 360 / n, pt = (r, a) => [100 + r * Math.sin(a * Math.PI / 180), 100 - r * Math.cos(a * Math.PI / 180)];
+  const fat = Prem.RODA.map((s, i) => {
+    const a0 = i * passo - passo / 2, a1 = a0 + passo, [x0, y0] = pt(97, a0), [x1, y1] = pt(97, a1), cor = POR[i % 4], escuro = i % 4 === 0 || i % 4 === 3 ? '#fff' : '#121538', tx = s.m ? fmt.num(s.m) : '🎟️' + s.b;
+    return `<path d="M100 100L${x0} ${y0}A97 97 0 0 1 ${x1} ${y1}Z" fill="${cor}" stroke="#FFF4DA" stroke-width="1.6"/><text x="100" y="${s.m ? 24 : 26}" transform="rotate(${i * passo} 100 100)" text-anchor="middle" font-family="Bitter,serif" font-weight="900" font-size="${s.m ? (s.m >= 1000 ? 9.5 : 11) : 11}" fill="${escuro}">${tx}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="99" fill="#171B4E" stroke="#0A0C2A" stroke-width="2"/>${fat}<circle cx="100" cy="100" r="22" fill="#FFF4DA" stroke="#0A0C2A" stroke-width="4"/><text x="100" y="108" text-anchor="middle" font-size="22">🎡</text></svg>`;
+}
+function abaRoda() {
+  const roda = h('div', { class: 'roda-disco', html: rodaSvg() }), ponteiro = h('div', { class: 'roleta-ponteiro', 'aria-hidden': 'true' });
+  roda.style.transform = `rotate(${rotRoda}deg)`;
+  const disp = Prem.rodaDisponivel();
+  const btn = h('button', { class: 'btn btn--mostarda btn--grande btn--cheio', type: 'button', disabled: !disp || girando, onclick: async () => {
+    if (girando) return; const g = Prem.girarRoda(); if (!g) return; girando = true; btn.disabled = true; btn.textContent = 'Girando…';
+    const passo = 360 / Prem.RODA.length, alvo = rotRoda + 360 * 6 + (((-g.i * passo - rotRoda + (P.rand() - 0.5) * passo * 0.7) % 360) + 360) % 360, dur = P.reduzMovimento() ? 0 : 4800;
+    if (dur) { roda.style.transition = `transform ${dur}ms cubic-bezier(.1,.62,.12,1)`; roda.style.transform = `rotate(${alvo}deg)`; let ant = -1, t0 = performance.now(); while (performance.now() - t0 < dur) { await esperar(50); const m = new DOMMatrixReadOnly(getComputedStyle(roda).transform), ang = ((Math.atan2(m.b, m.a) * 180 / Math.PI) % 360 + 360) % 360, s = Math.floor(ang / passo); if (s !== ant) { ant = s; Som.tocar('giro', s); } } }
+    else roda.style.transform = `rotate(${alvo}deg)`;
+    rotRoda = alvo; const pr = g.pagar(); girando = false; Som.tocar('grande'); UI.confete({ qtd: 80, moedas: true });
+    UI.janela({ titulo: 'A roda parou!', corpo: h('div', { class: 'resultado-roda' }, h('b', null, pr.m ? `+${fmt.num(pr.m)} moedas` : `+${pr.b} ${pr.b > 1 ? 'bilhetes' : 'bilhete'} 🎟️`), h('p', null, 'Volte amanhã para girar de novo.')), botoes: [{ rotulo: 'Beleza', tipo: 'verde' }] }); tudo();
+  } }, disp ? 'Girar a roda do dia' : `Já girou hoje. Volta em ${tempoAmanha()}`);
+  const chances = Prem.rodaChances().sort((a, b) => parseInt(b.nome) - parseInt(a.nome));
+  return h('div', { class: 'aba-conteudo' }, h('div', { class: 'bilhete roda-bilhete' }, h('h2', null, 'Roda do dia'), h('p', null, 'Um giro grátis por dia. Todas as fatias têm o mesmo tamanho e a mesma chance.'), h('div', { class: 'roda-mesa' }, roda, ponteiro)), btn,
+    h('div', { class: 'bilhete' }, h('h3', null, 'Chance de cada prêmio'), h('ul', { class: 'lista-chances' }, chances.map(c => h('li', null, h('span', null, c.nome), h('b', null, fmt.pct(c.chance, 2)))))));
+}
+
+/* ===== Missões ===== */
+function cartaoMissao(m, trocarIdx) {
+  const it = m.item, res = it.res, pronta = m.pronta, M = Prem.missoes();
+  const prog = it.k === 'mult' ? `${fmt.num(Math.min(it.prog, it.meta), 1)}× de ${fmt.num(it.meta)}×` : `${fmt.num(Math.floor(m.prog))} de ${fmt.num(it.meta)}`;
+  const trocavel = trocarIdx != null && M.podeTrocar && !res && !pronta;
+  return h('div', { class: 'missao' + (res ? ' feita' : '') + (pronta ? ' pronta' : '') }, h('div', { class: 'missao-topo' }, h('b', null, m.texto), h('span', { class: 'missao-rec' }, Prem.txtRec(it.rec))),
+    barra(m.pct), h('div', { class: 'missao-base' }, h('small', null, res ? 'Resgatada' : prog),
+      h('span', { class: 'missao-acoes' },
+        trocavel ? h('button', { class: 'btn btn--pequeno btn--papel', type: 'button', 'aria-label': 'Trocar esta missão por outra (uma troca por dia)', title: 'Trocar por outra (1 por dia)', onclick: () => { if (Prem.trocarMissao(trocarIdx)) { Som.tocar('pop'); UI.toast('Missão trocada. Só dá para trocar uma por dia.', 'ok'); tudo(); } }, html: ic('recarga') }) : null,
+        res ? h('span', { class: 'feito', html: ic('check') }) : h('button', { class: 'btn btn--pequeno ' + (pronta ? 'btn--verde' : 'btn--papel'), type: 'button', disabled: !pronta, onclick: () => { if (Prem.resgatarMissao(it)) { festa(`Missão cumprida: ${Prem.txtRec(it.rec)}.`, 'moeda', 30); tudo(); } } }, 'Pegar'))));
+}
+function cartaoBau(titulo, b, escopo, dica) {
+  const pego = b.pego, pronto = b.pronto;
+  return h('div', { class: 'bau' + (pronto ? ' pronto' : '') + (pego ? ' pego' : '') }, h('div', { class: 'bau-e', 'aria-hidden': 'true' }, pego ? '📭' : '🧰'), h('div', { class: 'bau-txt' }, h('b', null, titulo), h('small', null, pego ? 'Já aberto' : pronto ? Prem.txtRec(b.rec) : dica)),
+    h('button', { class: 'btn btn--pequeno ' + (pronto ? 'btn--verde' : 'btn--papel'), type: 'button', disabled: !pronto, onclick: () => { const r = Prem.pegarBau(escopo); if (r) { festa(`${titulo}: ${Prem.txtRec(r)}.`, 'moeda', 90); tudo(); } } }, pego ? 'Aberto' : 'Abrir'));
+}
+function blocoCadeia() {
+  const c = Prem.cadeia();
+  if (c.feito) return h('div', { class: 'bilhete' }, h('h2', null, 'Roteiro do Parque'), h('p', null, `Você completou os ${c.total} passos do Roteiro. Os desafios continuam nas missões do dia, da semana e do mês.`));
+  return h('div', { class: 'bilhete cadeia' }, h('h2', null, 'Roteiro do Parque'), h('p', null, `Passo ${c.i + 1} de ${c.total}. Cumpra um de cada vez e conheça tudo que o parque tem.`), barra((c.i + c.pct / 100) / c.total * 100),
+    h('div', { class: 'missao' + (c.pronta ? ' pronta' : '') }, h('div', { class: 'missao-topo' }, h('b', null, c.texto), h('span', { class: 'missao-rec' }, Prem.txtRec(c.passo.rec))), barra(c.pct),
+      h('div', { class: 'missao-base' }, h('small', null, `${fmt.num(Math.floor(c.prog))} de ${fmt.num(c.passo.meta)}`), h('button', { class: 'btn btn--pequeno ' + (c.pronta ? 'btn--verde' : 'btn--papel'), type: 'button', disabled: !c.pronta, onclick: () => { const r = Prem.resgatarCadeia(); if (r) { festa(`Roteiro: ${Prem.txtRec(r)}.`, 'moeda', 40); tudo(); } } }, 'Pegar'))));
+}
+function blocoPassaporte() {
+  const pp = Prem.passaporte(), proximo = pp.tiers.find(t => !t.pego);
+  const selos = TODOS_SELOS.map(id => { const tem = pp.selos.indexOf(id) >= 0; return h('li', { class: 'selo' + (tem ? ' tem' : ''), title: JOGOS[id].nome + (tem ? ': carimbado' : ': ainda não') }, h('span', { 'aria-hidden': 'true' }, tem ? JOGOS[id].emoji : '·'), h('span', { class: 'so-leitor' }, JOGOS[id].nome + (tem ? ', carimbado' : ', ainda não')))});
+  const tiers = pp.tiers.map(t => h('li', { class: t.pego ? 'ok' : pp.total >= t.n ? 'pronto' : '' }, h('b', null, t.n + ' selos'), h('span', null, Prem.txtRec(t.rec)), t.pego ? h('i', { class: 'feito', html: ic('check') }) : null));
+  return h('div', { class: 'bilhete passaporte' }, h('h2', null, 'Passaporte de hoje'), h('p', null, `Cada barraca nova que você joga hoje ganha um selo, e o primeiro selo de cada uma rende 10 XP. ${proximo ? `Faltam ${Math.max(0, proximo.n - pp.total)} selos para o próximo prêmio.` : 'Todos os prêmios de hoje foram pegos!'}`), h('ul', { class: 'selos' }, selos), h('ul', { class: 'marcos-dias passaporte-tiers' }, tiers),
+    h('p', { class: 'dica' }, `Hoje: ${pp.total} ${pp.total === 1 ? 'selo' : 'selos'}. Os prêmios do Passaporte entram sozinhos.`));
+}
+function abaMissoes() {
+  const m = Prem.missoes(), fx = Prem.multXp(), jd = Prem.jogoDoDia();
+  const faixaDia = h('div', { class: 'bilhete faixa-dia' }, h('b', null, 'Jogo do dia: ' + JOGOS[jd].emoji + ' ' + JOGOS[jd].nome), h('small', null, 'Rende 50% a mais de XP hoje.' + (fx.motivos.length ? ' Agora também: ' + fx.motivos.join(', ') + ` (×${fmt.num(fx.f, 1)}).` : '')));
+  return h('div', { class: 'aba-conteudo' }, faixaDia, blocoCadeia(), blocoPassaporte(),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Missões de hoje'), h('p', null, `Novas missões em ${tempoAmanha()}. Você pode trocar 1 missão por dia.`), h('div', { class: 'lista-missoes' }, m.diarias.map((x, i) => cartaoMissao(x, i))), cartaoBau('Baú do dia', m.bauDia, 'dia', 'Cumpra as 5 missões de hoje.')),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Missões da semana'), h('p', null, 'Valem mais e duram até domingo.'), h('div', { class: 'lista-missoes' }, m.semanais.map(x => cartaoMissao(x))), cartaoBau('Baú da semana', m.bauSem, 'sem', 'Cumpra as 4 missões da semana.')),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Missões do mês'), h('p', null, 'Metas grandes para quem volta sempre. Valem até o fim do mês.'), h('div', { class: 'lista-missoes' }, m.mensais.map(x => cartaoMissao(x)))));
+}
+
+/* ===== Conquistas e Maestria ===== */
+function abaConquistas() {
+  const lista = Prem.CONQUISTAS, tem = lista.filter(c => S.conquistas[c.id]).length;
+  const estrelas = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+  const maes = ORDEM_JOGOS.concat(ORDEM_MESAS, ORDEM_TREINO).map(id => {
+    const ms = Prem.maestriaDe(id), j = JOGOS[id], total = ms.reduce((a, l) => a + l.pegos, 0), cheio = ms.length * 3;
+    return h('li', { class: 'maestria' }, h('details', null, h('summary', null, h('span', { class: 'm-e', 'aria-hidden': 'true' }, j.emoji), h('b', null, j.nome), h('small', null, `${total} de ${cheio}`)),
+      h('div', { class: 'm-linhas' }, ms.map(l => { const meta = l.metas[Math.min(l.pegos, 2)], pct = l.pegos >= 3 ? 100 : Math.min(100, l.valor / meta * 100); return h('div', { class: 'm-linha' }, h('span', null, l.nome), h('span', { class: 'm-est', 'aria-label': `${l.pegos} de 3 estrelas` }, estrelas(l.pegos)), barra(pct), h('small', null, l.pegos >= 3 ? 'Completo' : `${l.mult ? fmt.num(Math.min(l.valor, meta), 1) + '×' : fmt.num(Math.min(l.valor, meta))} de ${l.mult ? meta + '×' : fmt.num(meta)}`)); }))));
+  });
+  return h('div', { class: 'aba-conteudo' }, h('div', { class: 'bilhete' }, h('h2', null, 'Conquistas'), h('p', null, `${tem} de ${lista.length} conquistadas. O prêmio entra sozinho quando você cumpre.`), barra(tem / lista.length * 100)),
+    h('ul', { class: 'grade-conquistas' }, lista.map(c => { const ok = !!S.conquistas[c.id]; return h('li', { class: 'conquista' + (ok ? ' ok' : '') }, h('span', { class: 'conquista-e', 'aria-hidden': 'true' }, ok ? c.e : '🔒'), h('div', null, h('b', null, c.n), h('small', null, c.d), h('em', null, ok ? 'Conquistada' : 'Prêmio: ' + Prem.txtRec(c.rec)))); })),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Maestria por barraca'), h('p', null, 'Cada barraca tem 3 estrelas por tipo de meta. Cada estrela dá moedas, XP e, na terceira, bilhetes e pacote raro. As estrelas vêm sozinhas, jogando.'), h('ul', { class: 'maestria-lista' }, maes)));
+}
+
+/* ===== Níveis ===== */
+function abaNiveis() {
+  const ni = P.nivelInfo(), lim = Eco.limite(), prox = Prem.recNivel(ni.n + 1);
+  const de = Math.max(2, ni.n - 1), trilha = Prem.trilha(de, ni.n + 14);
+  const anc = A.apostaNivel.map(([n, v]) => h('li', { class: ni.n >= n ? 'ok' : '' }, h('b', null, 'Nível ' + fmt.num(n)), h('span', null, fmt.num(v) + ' moedas')));
+  anc.push(h('li', { class: ni.n >= A.apostaSemLimite ? 'ok' : '' }, h('b', null, 'Nível ' + fmt.num(A.apostaSemLimite)), h('span', null, 'sem limite')));
+  const faixas = FAIXAS.map(f => h('li', { class: 'faixa-item' + (ni.n >= f.min ? ' ok' : ''), style: { '--cor': f.cor } }, h('span', { class: 'faixa-e', 'aria-hidden': 'true' }, f.e), h('b', null, f.nome), h('small', null, 'a partir do nível ' + f.min)));
+  return h('div', { class: 'aba-conteudo' },
+    h('div', { class: 'bilhete nivel-card', 'data-faixa': ni.faixa.id }, h('h2', null, `Nível ${fmt.num(ni.n)} · ${ni.titulo}`), barra(ni.pct), h('p', null, `${fmt.num(ni.xpNivel)} de ${fmt.num(ni.xpTotal)} XP. Faltam ${fmt.num(ni.falta)} XP para o nível ${fmt.num(ni.n + 1)}, que dá ${Prem.txtRec(prox)}.`),
+      h('p', { class: 'dica' }, 'O nível não tem fim. Cada rodada rende XP fixo, não importa quanto você aposta. Missões, caixas, presentes e marcos também rendem XP.')),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Limite de aposta'), h('p', null, lim.semLimite ? 'Você está num nível sem limite de aposta.' : `Hoje você pode apostar até ${fmt.moedas(lim.porNivel)} moedas por rodada. O limite sobe junto com o nível.`),
+      h('ul', { class: 'marcos-dias lim-lista' }, anc), h('p', { class: 'dica' }, 'Quanto mais alta a aposta, maior a taxa de mesa, e mais difícil é sair no lucro. A taxa aparece antes de você confirmar e está em “Regras”. Você também pode criar um limite só seu no Perfil.')),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Faixas'), h('ul', { class: 'faixas' }, faixas), h('p', { class: 'dica' }, 'A cada 25 níveis depois do 75 você ganha uma estrela ★ no título.')),
+    h('div', { class: 'bilhete' }, h('h2', null, 'Prêmios dos próximos níveis'), h('p', null, 'Todo nível novo paga na hora. Os prêmios abaixo já entram sozinhos quando você chega lá.'), h('ol', { class: 'trilha' }, trilha.map(t => h('li', { class: 'trilha-linha' + (t.pago ? ' pago' : '') + (t.n === ni.n + 1 ? ' proximo' : '') + (t.rec.faixa ? ' faixa' : '') }, h('span', { class: 'trilha-n' }, String(t.n)), h('div', null, h('b', null, Prem.txtRec(t.rec)), t.rec.faixa ? h('small', null, 'Nova faixa: ' + FAIXAS.find(f => f.id === t.rec.faixa).nome) : null), t.pago ? h('i', { class: 'feito', html: ic('check') }) : null)))));
+}
+
+/* ===== Prateleira ===== */
+async function abrir(origem) {
+  const r = Prem.abrirCaixa(origem); if (!r) { UI.toast(origem === 'pacote' ? 'Você não tem pacotes raros.' : 'Você não tem bilhetes. Jogue, pegue missões, o presente do dia ou compre um com moedas.', 'erro'); return; }
+  const cor = RARIDADES[r.item.r].cor, corpo = h('div', { class: 'caixa-janela' }, h('div', { class: 'caixa-emoji tremer' }, origem === 'pacote' ? '🎁' : '📦'), h('p', null, 'Abrindo…'));
+  const j = UI.janela({ titulo: origem === 'pacote' ? 'Pacote raro' : 'Caixa-surpresa', corpo, fechavel: false, botoes: [{ rotulo: 'Fechar', tipo: 'verde' }] });
+  const bt = j.el.querySelector('.janela-botoes button'); bt.disabled = true; Som.tocar('giro', 3); await esperar(r.item.r === 'comum' ? 800 : 1300);
+  const rk = r.item.r;
+  Som.tocar(rk === 'lendario' ? 'grande' : rk === 'epico' ? 'ganho' : 'gema', 3); if (rk !== 'comum') UI.confete({ qtd: rk === 'lendario' ? 140 : rk === 'epico' ? 70 : 30, moedas: rk === 'lendario' });
+  const m = Prem.marcos(r.item.id), prox = m.tiers.find(t => !t.pego);
+  corpo.replaceChildren(...[h('div', { class: 'caixa-item' + (r.brilho ? ' brilhante' : '') + (rk === 'lendario' ? ' lenda' : ''), style: { '--cor': cor } }, h('span', null, r.item.e)), h('b', { class: 'caixa-nome' }, r.item.n), pilula(rk), r.brilho ? h('span', { class: 'raridade brilhante-tag' }, '✨ Brilhante') : null,
+    h('p', null, r.novo ? 'Nova na sua prateleira!' : `Você já tinha. Agora são ${r.copias} cópias.`),
+    !r.novo && prox ? h('p', { class: 'dica' }, prox.pronto ? `Marco de ${prox.n} cópias pronto para pegar: ${Prem.txtRec(prox.rec)}.` : `Faltam ${prox.falta} para o marco de ${prox.n} cópias (${Prem.txtRec(prox.rec)}). Troque a repetida por bilhete ou guarde.`) : null,
+    r.garantida ? h('p', { class: 'dica' }, 'Essa veio da garantia: ela chega depois de várias caixas sem uma figurinha melhor.') : null,
+    r.conjuntos ? h('p', { class: 'dica' }, 'Conjunto completo! O prêmio já entrou.') : null].filter(Boolean));
+  bt.disabled = false;
+  const mais = origem === 'pacote' ? S.pacotes : S.bilhetes;
+  if (mais > 0) { const b2 = h('button', { class: 'btn btn--rosa', type: 'button', onclick: () => { j.fechar(); abrir(origem); } }, `Abrir outra (${mais})`); j.el.querySelector('.janela-botoes').prepend(b2); }
+  tudo();
+}
+function abrirItem(id) {
+  const it = Prem.ITEM_POR_ID[id]; const corpo = h('div', { class: 'item-detalhe' });
+  const j = UI.janela({ titulo: it.n, corpo, classe: 'janela--larga', botoes: [{ rotulo: 'Fechar', tipo: 'papel' }], aoFechar: () => tudo() });
+  const pintar = () => {
+    const n = Prem.qtdItem(id), b = S.brilho[id] || 0, rk = it.r, filhos = [];
+    filhos.push(h('div', { class: 'caixa-item pequeno' + (b ? ' brilhante' : ''), style: { '--cor': RARIDADES[rk].cor } }, h('span', null, it.e)), h('div', { class: 'item-info' }, pilula(rk), h('p', null, n ? `Você tem ${n} ${n === 1 ? 'cópia' : 'cópias'}${b ? ` e ${b} brilhante${b > 1 ? 's' : ''} ✨` : ''}.` : 'Ainda não encontrada. Abra caixas e pacotes para achar.')));
+    if (n) {
+      const m = Prem.marcos(id), reps = Prem.repetidas(id), v1 = Prem.valorTroca(id);
+      filhos.push(h('h3', null, 'Marcos: guardar rende mais'), h('p', { class: 'dica' }, 'Ao juntar certa quantidade de cópias, você ganha XP e moedas. Pegar o marco não gasta as cópias. Trocar por bilhete gasta. Decida o que vale mais.'),
+        h('ul', { class: 'marcos-dias marcos-item' }, m.tiers.map(t => h('li', { class: t.pego ? 'ok' : t.pronto ? 'pronto' : '' }, h('b', null, t.n + ' cópias'), h('span', null, Prem.txtRec(t.rec)),
+          t.pego ? h('i', { class: 'feito', html: ic('check') }) : t.pronto ? h('button', { class: 'btn btn--pequeno btn--verde', type: 'button', onclick: () => { const r = Prem.resgatarMarco(id); if (r) { festa(`Marco: ${Prem.txtRec(r)}.`, 'moeda', 40); pintar(); } } }, 'Pegar') : h('small', null, `faltam ${t.falta}`)))));
+      filhos.push(h('h3', null, 'Trocar repetidas por bilhetes'), h('p', null, reps ? `Cada repetida vale ${quartos(v1)}. Você tem ${reps} para trocar (a última cópia fica sempre com você).` : 'Você só tem 1 cópia. A primeira cópia nunca é trocada.'),
+        reps ? h('div', { class: 'item-botoes' }, h('button', { class: 'btn btn--ceu btn--pequeno', type: 'button', onclick: () => trocar(id, 1, false) }, 'Trocar 1'), reps > 1 ? h('button', { class: 'btn btn--ceu btn--pequeno', type: 'button', onclick: () => trocar(id, reps, false) }, `Trocar ${reps}`) : null) : null);
+      if (b) { const rb = Prem.repetidas(id, true); filhos.push(h('p', { class: 'dica' }, rb ? `Brilhantes valem 4 vezes mais: ${quartos(Prem.valorTroca(id, true))} cada.` : 'A brilhante é a sua única: ela fica com você.'), rb ? h('div', { class: 'item-botoes' }, h('button', { class: 'btn btn--mostarda btn--pequeno', type: 'button', onclick: () => trocar(id, rb, true) }, `Trocar ${rb} brilhante${rb > 1 ? 's' : ''}`)) : null); }
+    }
+    corpo.replaceChildren(...filhos);
+  };
+  function trocar(id2, qtd, brilho) {
+    const r = Prem.trocar(id2, qtd, brilho); if (!r) return;
+    Som.tocar(r.bilhetes ? 'moeda' : 'pop');
+    UI.toast(r.bilhetes ? `Trocou ${r.qtd} e ganhou ${r.bilhetes} ${r.bilhetes > 1 ? 'bilhetes' : 'bilhete'}.` : `Trocou ${r.qtd}. Troco guardado: ${r.troco} de 4 de um bilhete.`, r.bilhetes ? 'bilhete' : 'ok'); pintar();
+  }
+  pintar();
+}
+function abaPrateleira() {
+  const itens = Prem.ITENS, tem = itens.filter(i => Prem.qtdItem(i.id) > 0).length, B = Prem.bilheteInfo(), sb = Prem.sobras(), prontos = Prem.marcosProntos(), garantias = Prem.garantias();
+  const acoes = h('div', { class: 'bilhete caixa-acoes' }, h('h2', null, 'Prateleira do parque'), h('p', null, `${tem} de ${itens.length} figurinhas · ${Prem.conjuntosFeitos()} de ${Prem.CONJUNTOS.length} conjuntos completos. Cada caixa-surpresa custa 1 bilhete e traz uma figurinha.`), barra(tem / itens.length * 100),
+    h('button', { class: 'btn btn--rosa btn--grande btn--cheio', type: 'button', disabled: S.bilhetes < 1, onclick: () => abrir('bilhete') }, S.bilhetes < 1 ? 'Sem bilhetes agora' : `Abrir caixa-surpresa · 1 🎟️ (você tem ${S.bilhetes})`),
+    S.pacotes > 0 ? h('button', { class: 'btn btn--mostarda btn--cheio', type: 'button', onclick: () => abrir('pacote') }, `Abrir pacote raro (${S.pacotes}): raro ou melhor garantido`) : null,
+    B.liga ? h('button', { class: 'btn btn--ceu btn--cheio', type: 'button', disabled: B.resta < 1 || B.maxPorSaldo < 1, onclick: () => { const r = Prem.comprarBilhete(1); if (r) { Som.tocar('moeda'); UI.toast(`Bilhete comprado por ${fmt.moedas(r.gasto)} moedas.`, 'bilhete'); tudo(); } } }, B.resta < 1 ? 'Limite de compra de hoje atingido' : B.maxPorSaldo < 1 ? `Faltam moedas (cada bilhete custa ${fmt.moedas(B.preco)})` : `Comprar 1 bilhete · ${fmt.moedas(B.preco)} moedas`) : null,
+    B.liga ? h('p', { class: 'dica' }, `Você pode comprar até ${B.limiteDia} bilhetes por dia com moedas virtuais (restam ${B.resta} hoje). Bilhetes também vêm de missões, níveis, presentes e de cada 25 rodadas.`) : null);
+  const trocas = h('div', { class: 'bilhete' }, h('h3', null, 'Repetidas e marcos'),
+    h('p', null, sb.total ? `Você tem ${sb.total} ${sb.total === 1 ? 'repetida' : 'repetidas'} longe de um marco. Trocando tudo, rendem ${sb.bilhetes} ${sb.bilhetes === 1 ? 'bilhete' : 'bilhetes'}. As que estão perto de um marco ficam guardadas.` : 'Nenhuma repetida sobrando agora. As que estão perto de um marco ficam guardadas.'),
+    h('div', { class: 'item-botoes' }, h('button', { class: 'btn btn--ceu btn--pequeno', type: 'button', disabled: !sb.total, onclick: () => { const r = Prem.trocarSobras(); if (r) { Som.tocar('moeda'); UI.toast(`${r.qtd} repetidas trocadas${r.bilhetes ? ': +' + r.bilhetes + (r.bilhetes > 1 ? ' bilhetes' : ' bilhete') : ''}.`, 'bilhete'); tudo(); } } }, sb.total ? 'Trocar as sobras' : 'Sem sobras'),
+      h('button', { class: 'btn btn--verde btn--pequeno', type: 'button', disabled: !prontos.length, onclick: () => { const r = Prem.resgatarTodosMarcos(); if (r) { festa(`${r.n} ${r.n > 1 ? 'marcos' : 'marco'}: +${fmt.num(r.m)} moedas e ${fmt.num(r.xp)} XP.`, 'moeda', 60); tudo(); } } }, prontos.length ? `Pegar ${prontos.length} ${prontos.length > 1 ? 'figurinhas com marco' : 'figurinha com marco'}` : 'Nenhum marco pronto')));
+  const ch = Prem.chancesCaixa();
+  const chances = h('details', { class: 'tabela-detalhes' }, h('summary', null, 'Chances e garantias das caixas'), h('div', { class: 'detalhes-corpo' },
+    h('ul', { class: 'lista-chances' }, ch.map(c => h('li', null, h('span', null, pilula(c.r), ` · ${c.itens} figurinhas`), h('b', null, fmt.pct(c.chance, c.chance < 1 ? 1 : 1))))),
+    h('p', { class: 'dica' }, `Garantias: raro ou melhor em até ${Prem.PITY.raro} caixas seguidas, épico ou melhor em até ${Prem.PITY.epico} e lendário em até ${Prem.PITY.lendario}. Para você, faltam no máximo ${garantias.raro} para o raro, ${garantias.epico} para o épico e ${garantias.lendario} para o lendário. Quem ainda não tem a figurinha aparece mais. Chance de vir brilhante: 2% numa caixa, 6% num pacote. Os números já incluem as garantias.`)));
+  const grupos = Prem.CONJUNTOS.map(c => {
+    const feitas = c.itens.filter(x => Prem.qtdItem(x[0]) > 0).length, completo = !!S.conjuntos[c.id];
+    return h('section', { class: 'conjunto' + (completo ? ' completo' : '') }, h('header', null, h('span', { class: 'conj-e', 'aria-hidden': 'true' }, c.e), h('div', null, h('h3', null, c.nome), h('small', null, completo ? 'Conjunto completo! Prêmio recebido.' : `${feitas} de ${c.itens.length} · completo rende ${Prem.txtRec(Prem.recConjunto(c))}`))),
+      h('ul', { class: 'prateleira' }, c.itens.map(([iid, e, nome, rk]) => {
+        const n = Prem.qtdItem(iid), b = S.brilho[iid] || 0, marco = n && Prem.marcos(iid).tiers.some(t => t.pronto);
+        const btn = h('button', { type: 'button', class: 'item-btn', 'aria-label': n ? `${nome}, ${RARIDADES[rk].nome}, ${n} ${n === 1 ? 'cópia' : 'cópias'}${marco ? ', marco pronto' : ''}. Abrir detalhes` : `Figurinha ${RARIDADES[rk].nome} ainda não encontrada`, disabled: !n, onclick: () => abrirItem(iid) },
+          h('span', { class: 'inclina' }, h('span', { class: 'item-e z2', 'aria-hidden': 'true' }, e), h('small', null, n ? nome : '???')),
+          n > 1 ? h('i', { class: 'item-n' }, '×' + n) : null, marco ? h('i', { class: 'item-marco', 'aria-hidden': 'true' }, '★') : null);
+        const li = h('li', { class: 'item-prat' + (n ? ' tem' : '') + (b ? ' brilha' : ''), style: { '--cor': RARIDADES[rk].cor } }, btn);
+        if (n) UI.inclinar(btn, { max: 14 });
+        return li;
+      })));
+  });
+  return h('div', { class: 'aba-conteudo' }, acoes, trocas, chances, ...grupos);
+}
+
+function tudo() {
+  pintarAbas();
+  const f = { presente: abaPresente, roda: abaRoda, missoes: abaMissoes, conquistas: abaConquistas, prateleira: abaPrateleira, niveis: abaNiveis }[aba];
+  const y = window.scrollY;
+  painel.replaceChildren(f());
+  window.scrollTo(0, y);
+  P.atualizarTopo(0);
+}
+window.addEventListener('hashchange', () => { const a = (location.hash || '#presente').slice(1); if (ABAS.some(x => x[0] === a) && a !== aba) { aba = a; tudo(); } });
+P.on('externo', () => { S = P.estado(); tudo(); });
+tudo();
+const ativa = document.getElementById('aba-' + aba); if (ativa && ativa.scrollIntoView) ativa.scrollIntoView({ inline: 'center', block: 'nearest' });
+
+})();
+</script>
+</body>
+</html>

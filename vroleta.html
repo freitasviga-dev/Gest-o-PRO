@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Roleta ao Vivo · Parque Sorte Certa</title>
+<meta name="description" content="Todos na mesma roleta, no mesmo giro.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, Sala, Nuvem, $$ } = P;
+if (!P.iniciar({ jogo: 'vroleta' })) return;
+const JOGO = 'vroleta', app = document.getElementById('app'), RTP = rtpDe(JOGO);
+if (!Sala.aberta(JOGO)) {
+  app.append(h('section', { class: 'bilhete conta-cartao' }, h('h1', null, 'Sala fechada agora'), h('p', null, 'A Roleta ao Vivo está fechada neste momento. Você pode jogar a Roleta comum, ou voltar daqui a pouco.'),
+    h('div', { class: 'acoes' }, h('a', { class: 'btn btn--verde', href: 'roleta.html' }, 'Ir para a Roleta'), h('a', { class: 'btn btn--papel', href: 'salas.html' }, 'Voltar às salas'))));
+  return;
+}
+const PAG = MAT.roletaPag(RTP), PROB = { vermelho: 7 / 15, preto: 7 / 15, verde: 1 / 15 };
+const COR = { vermelho: '#F0432F', preto: '#1E2030', verde: '#12B886' }, NOME = { vermelho: 'Vermelho', preto: 'Preto', verde: 'Verde' };
+let escolha = 'vermelho', n = -1, rd = null, rot = 0, ultimos = [], robosSala = [];
+
+/* ----- roda em SVG ----- */
+const pt = (r, a) => [100 + r * Math.sin(a * Math.PI / 180), 100 - r * Math.cos(a * Math.PI / 180)];
+function setor(i) {
+  const a0 = i * 24 - 12, a1 = a0 + 24, [x0, y0] = pt(96, a0), [x1, y1] = pt(96, a1), [x2, y2] = pt(50, a1), [x3, y3] = pt(50, a0);
+  const cor = COR[SORT.roletaCor(i)];
+  return `<path d="M${x0} ${y0}A96 96 0 0 1 ${x1} ${y1}L${x2} ${y2}A50 50 0 0 0 ${x3} ${y3}Z" fill="${cor}" stroke="#FFF4DA" stroke-width="1.6"/><text x="100" y="27" transform="rotate(${i * 24} 100 100)" text-anchor="middle" font-family="Bitter,serif" font-weight="900" font-size="15" fill="#FFF4DA">${i}</text>`;
+}
+const rodaSvg = `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="99" fill="#7A4A1A" stroke="#0A0C2A" stroke-width="2"/>${Array.from({ length: 15 }, (_, i) => setor(i)).join('')}<circle cx="100" cy="100" r="49" fill="#FFB81F" stroke="#0A0C2A" stroke-width="3"/><circle cx="100" cy="100" r="38" fill="#171B4E" stroke="#FFF4DA" stroke-width="3"/><text x="100" y="112" text-anchor="middle" font-size="34">👑</text></svg>`;
+const roda = h('div', { class: 'roleta-roda', html: rodaSvg });
+const bola = h('div', { class: 'roleta-bola' }, h('i'));
+const ponteiro = h('div', { class: 'roleta-ponteiro', 'aria-hidden': 'true' });
+const mesa = h('div', { class: 'roleta-mesa' }, h('div', { class: 'roleta-aro' }, roda, bola), ponteiro);
+const resultadoEl = h('div', { class: 'roleta-saiu', 'aria-live': 'polite' }, '…');
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos resultados' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Conectando ao relógio da sala…');
+const relogioEl = h('p', { class: 'sala-relogio', 'aria-live': 'off' });
+const quemEl = h('p', { class: 'sala-quem' }), robosEl = h('ul', { class: 'sala-robos', 'aria-label': 'Robôs de enfeite' });
+
+const botoesCor = ['vermelho', 'preto', 'verde'].map(c => h('button', { type: 'button', class: 'cor-escolha cor-' + c, 'data-c': c, 'aria-pressed': String(c === escolha), onclick: () => { if (!rd || rd.bet || Sala.fase(n).nome !== 'apostas') return; escolha = c; Som.tocar('clique'); atualizar(); } },
+  h('b', null, NOME[c]), h('span', null, fmt.multT(PAG[c]) + ' · ' + fmt.pct(PROB[c] * 100, 1))));
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, relogioEl, mesa, resultadoEl, h('div', { class: 'cores-roleta', role: 'group', 'aria-label': 'Escolha a cor da aposta' }, botoesCor), historico, status, quemEl, robosEl);
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: JOGO });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+controles.append(h('div', { class: 'acoes-jogo' }, btnPrincipal));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const r = MAT.roletaRtp(PAG);
+  return `<div class="estrutura-regras"><p>Uma rodada nova começa a cada 30 segundos, no mesmo relógio para todo mundo. Você escolhe a cor e aposta nos primeiros 11 segundos. Depois sai o sorteio e a roda gira para todos ao mesmo tempo.</p>
+  <p>A roda tem 15 casas: o 0 verde, sete casas vermelhas (números ímpares) e sete pretas (números pares). Todas as casas têm a mesma chance de sair.</p>
+  ${P.tabelaRegras(['Cor', 'Chance', 'Prêmio'], [['Vermelho', fmt.pct(700 / 15, 2), fmt.multT(PAG.vermelho)], ['Preto', fmt.pct(700 / 15, 2), fmt.multT(PAG.preto)], ['Verde', fmt.pct(100 / 15, 2), fmt.multT(PAG.verde)]])}
+  <h3>Retorno</h3><p>Apostando no vermelho ou no preto, o retorno médio é ${fmt.pctT(r.cor * 100)}. Apostando no verde, ${fmt.pctT(r.verde * 100)}. Dá para cancelar a aposta, com as moedas de volta, enquanto as apostas estão abertas. Depois disso a aposta vale mesmo se você sair da sala, e o resultado é acertado quando você voltar.</p>
+  <h3>De onde vem o resultado</h3><p>A casa sai de um sorteio público (drand), publicado depois que as apostas fecham. Nem o parque nem os outros jogadores sabem o resultado antes disso, e ele é o mesmo para todos. Para conferir: monte o texto <code>vroleta:número da rodada:rodada do drand:aleatoriedade:casa</code>, tire o SHA-256, use os 52 primeiros bits como um número u entre 0 e 1 e a casa é o maior inteiro menor ou igual a u × 15.</p>
+  <h3>Os robôs</h3><p>Os jogadores marcados com 🤖 são só enfeite, para a sala não ficar vazia. Eles não apostam de verdade e não mudam o resultado nem as suas chances.</p></div>`;
+}
+P.jogoTopo(app, JOGO, { regras: regras(), rtpTxt: P.rtpTexto(JOGO) });
+function anguloAtual() { const m = getComputedStyle(roda).transform; if (!m || m === 'none') return 0; const [a, b] = m.slice(7, -1).split(',').map(Number); return Math.atan2(b, a) * 180 / Math.PI; }
+
+/* ----- a rodada ----- */
+const DUR = 5200;   /* a roda gira por 5,2 s a partir do início do jogo */
+function novaRodada(nn) {
+  if (n !== -1) Sala.acertar();
+  n = nn; rd = { n, bet: null, res: null, pedido: false, girou: false, fechou: false, erro: false };
+  robosSala = []; robosEl.replaceChildren(); status.textContent = ''; resultadoEl.textContent = '…'; resultadoEl.className = 'roleta-saiu';
+  const p = Eco.pendentes(JOGO).find(x => x.info && x.info.n === nn && x.est !== 'encerrada'); if (p) { rd.bet = { id: p.id, ap: p.ap, escolha: p.info.escolha }; escolha = p.info.escolha || escolha; aposta.definir(p.ap); }
+  atualizar();
+}
+function pedirResultado() {
+  const nn = n; rd.pedido = true;
+  Sala.resultado(JOGO, nn, 8000).then(res => {
+    if (rd.n !== nn) return; rd.res = res; rd.cor = SORT.roletaCor(res.i);
+    if (rd.bet && !rd.bet.decidida) { const pg = rd.cor === rd.bet.escolha ? pagar(rd.bet.ap, PAG[rd.cor]) : 0; Eco.decidir(rd.bet.id, pg, { i: res.i, cor: rd.cor, escolha: rd.bet.escolha, n }); rd.bet.decidida = true; rd.bet.pg = pg; }
+    robosSala = Sala.robos(JOGO, res, 5); atualizar();
+  }).catch(() => {
+    if (rd.n !== nn) return; rd.erro = true;
+    if (rd.bet) { Eco.cancelar(rd.bet.id); rd.bet = null; }
+    status.textContent = 'O sorteio público não respondeu. Esta rodada foi cancelada e as apostas voltaram inteiras.'; atualizar();
+  });
+}
+function apostar() {
+  if (Sala.fase(n).nome !== 'apostas' || rd.bet) return;
+  const ap = aposta.valor(), id = Eco.apostar(JOGO, ap, { sala: true, n, escolha });
+  if (!id) return; rd.bet = { id, ap, escolha };
+  status.textContent = `Aposta feita no ${NOME[escolha].toLowerCase()}! O sorteio sai quando as apostas fecharem.`; atualizar();
+}
+function cancelarAposta() { if (!rd.bet || Sala.fase(n).nome !== 'apostas') return; Eco.cancelar(rd.bet.id); rd.bet = null; status.textContent = 'Aposta cancelada. As moedas voltaram.'; atualizar(); }
+function acaoPrincipal() { if (Sala.fase(n).nome !== 'apostas') return; if (rd.bet) cancelarAposta(); else apostar(); }
+
+/* a roda: posição final conhecida, animação sincronizada com o relógio da sala */
+function posRoda(i) { return -i * 24; }
+function girar(e) {   /* e = ms desde o início do jogo */
+  const i = rd.res.i;
+  if (!rd.girou) {
+    rd.girou = true; const alvo = rot + 360 * 5 + (((posRoda(i) - rot) % 360) + 360) % 360, restante = DUR - e;
+    if (restante > 300 && !P.reduzMovimento()) {
+      roda.style.transition = `transform ${restante}ms cubic-bezier(.1,.62,.12,1)`; bola.style.transition = `transform ${Math.max(300, restante - 700)}ms cubic-bezier(.2,.55,.15,1)`;
+      bola.style.transform = `rotate(${-360 * 6}deg)`; roda.style.transform = `rotate(${alvo}deg)`; rd.alvo = alvo; Som.tocar('clique');
+    } else { roda.style.transition = 'none'; roda.style.transform = `rotate(${alvo}deg)`; rd.alvo = alvo; }
+  }
+}
+function encerrarGiro() {
+  if (rd.fechou) return; rd.fechou = true; const { i } = rd.res, cor = rd.cor;
+  UI.tensao(0); rot = rd.alvo != null ? rd.alvo : rot; roda.style.transition = 'none'; bola.style.transition = 'none'; bola.style.transform = 'rotate(0deg)';
+  resultadoEl.textContent = `${i} · ${NOME[cor]}`; resultadoEl.className = 'roleta-saiu ' + cor;
+  ultimos.unshift([i, cor]); ultimos = ultimos.slice(0, 12); pintarHistorico();
+  if (rd.bet) {
+    const b = rd.bet; rd.bet = null; const res = Eco.encerrar(b.id);
+    if (res) {
+      if (res.ganhou) { status.textContent = `Saiu ${i}, ${NOME[cor].toLowerCase()}. Você ganhou ${fmt.moedas(res.lucro)} moedas!`; UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), 'ganho', fmt.multT(PAG[cor])); }
+      else { status.textContent = `Saiu ${i}, ${NOME[cor].toLowerCase()}. Não foi dessa vez.`; Som.tocar('perda'); }
+    }
+  } else status.textContent = `Saiu ${i}, ${NOME[cor].toLowerCase()}.`;
+  atualizar();
+}
+function pintarHistorico() { historico.replaceChildren(...ultimos.map(([k, c]) => h('span', { class: 'bolinha cor-' + c, role: 'listitem', title: NOME[c] }, k))); }
+function pintarRobos() {
+  robosEl.replaceChildren(...robosSala.map(b => h('li', null, h('span', { class: 'tag-robo' }, '🤖'), h('b', null, b.nome), h('small', null, `${fmt.num(b.ap)} no ${NOME[b.cor].toLowerCase()}`))));
+}
+
+/* ----- tela ----- */
+function atualizar() {
+  if (!rd) return;
+  const f = Sala.fase(n), aberta = f.nome === 'apostas'; let rot2 = '', cls = 'verde', desab = false;
+  botoesCor.forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.c === (rd.bet ? rd.bet.escolha : escolha))); b.disabled = !aberta || !!rd.bet; });
+  if (rd.erro) { rot2 = 'Sem sorteio agora'; cls = 'papel'; desab = true; }
+  else if (aberta) { if (rd.bet) { rot2 = `Cancelar aposta · ${fmt.moedas(rd.bet.ap)}`; cls = 'papel'; } else rot2 = `Apostar · ${fmt.moedas(aposta.valor())} no ${NOME[escolha].toLowerCase()}`; }
+  else if (f.nome === 'sorteio') { rot2 = 'Sorteando…'; cls = 'papel'; desab = true; }
+  else if (f.nome === 'jogo' && !rd.fechou) { rot2 = 'Girando…'; cls = 'papel'; desab = true; }
+  else { rot2 = `Próxima rodada em ${Math.ceil(f.faltaFim / 1000)} s`; cls = 'papel'; desab = true; }
+  if (btnPrincipal.textContent !== rot2) btnPrincipal.textContent = rot2;
+  const nova = `btn btn--${cls} btn--grande btn--cheio`; if (btnPrincipal.className !== nova) btnPrincipal.className = nova; btnPrincipal.disabled = desab;
+  aposta.travar(!!rd.bet || !aberta);
+  relogioEl.textContent = rd.erro ? 'Sem sorteio público agora' : aberta ? `Apostas abertas · fecham em ${Math.ceil(f.faltaFecha / 1000)} s` : f.nome === 'sorteio' ? 'Apostas fechadas · sorteando…' : f.nome === 'jogo' ? (rd.fechou ? 'Resultado da rodada' : 'Girando para todos…') : 'Rodada encerrada';
+}
+function tick() {
+  const nn = Sala.slotDe(Sala.agora());
+  if (nn !== n) novaRodada(nn);
+  const f = Sala.fase(n);
+  if (f.e >= Sala.SORTEIO && !rd.pedido) pedirResultado();
+  if (rd.res && f.e >= Sala.INICIO) {
+    const e = f.e - Sala.INICIO; girar(e);
+    if (e < DUR) { const k = e / DUR; UI.tensao(rd.bet ? (k > 0.85 ? 2 : k > 0.6 ? 1 : 0) : 0); if (rd.bet && Math.floor(e / 90) !== rd.som) { rd.som = Math.floor(e / 90); Som.tocar('giro', rd.som); } }
+    else { if (!rd.fechou) encerrarGiro(); if (robosSala.length && !rd.pintou) { rd.pintou = true; pintarRobos(); } }
+  } else if (rd.res && f.e >= Sala.SORTEIO && !rd.pintou && f.e < Sala.INICIO) { /* robôs só depois do giro, para não dar pista */ }
+  atualizar();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+setInterval(tick, 250);
+aposta.aoMudar(() => atualizar());
+
+async function contar() { const q = await Nuvem.contarOnline(JOGO); quemEl.textContent = q == null ? '' : q <= 1 ? '👥 Você está sozinho aqui agora. Os robôs 🤖 fazem companhia.' : `👥 ${q} pessoas na sala agora.`; }
+(async () => {
+  await Sala.calibrar();
+  P.retomar(JOGO); Sala.acertar();
+  status.textContent = 'Escolha uma cor e aposte na rodada que está abrindo.';
+  novaRodada(Sala.slotDe(Sala.agora()));
+  const antes = []; for (let k = 8; k >= 1; k--) antes.push(Sala.resultado(JOGO, n - k).then(r => [r.i, SORT.roletaCor(r.i)]).catch(() => null));
+  Promise.all(antes).then(l => { ultimos = l.filter(Boolean).reverse().concat(ultimos).slice(0, 12); pintarHistorico(); });
+  contar(); setInterval(contar, 25000); tick();
+})();
+
+})();
+</script>
+</body>
+</html>

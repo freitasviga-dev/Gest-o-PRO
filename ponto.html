@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dados do Ponto · Parque Sorte Certa</title>
+<meta name="description" content="Faça o ponto antes de sair o 7.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, Mesa, $$ } = P;
+if (!P.iniciar({ jogo: 'ponto' })) return;
+const RTP = rtpDe('ponto'), MULT = { passe: MAT.pontoMult('passe', RTP), contra: MAT.pontoMult('contra', RTP) }, PR = { passe: MAT.pontoProb('passe'), contra: MAT.pontoProb('contra') };
+let rodada = null, ocupado = false, lado = 'passe';
+
+const d1 = Mesa.dado(1), d2 = Mesa.dado(1), somaEl = h('b', { class: 'num ponto-soma' }, '—');
+const copo = h('div', { class: 'ponto-mesa' }, h('div', { class: 'ponto-dados' }, d1, d2), somaEl);
+const puck = h('div', { class: 'ponto-puck', 'aria-live': 'polite' }, h('small', null, 'Ponto'), h('b', { class: 'num' }, '—'));
+const hist = h('ol', { class: 'ponto-hist', 'aria-label': 'Rolagens desta rodada' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha o lado, aposte e role os dados.');
+const chanceEl = h('b'), premioEl = h('b'), rolEl = h('b');
+const segLado = h('div', { class: 'seg', role: 'group', 'aria-label': 'Seu lado' }, [['passe', 'Passe'], ['contra', 'Não passe']].map(([k, n]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === lado), onclick: () => { if (!ocupado) { lado = k; Som.tocar('clique'); atualizar(); } } }, n)));
+const dicaLado = h('p', { class: 'dica' });
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: rolar });
+const { palco, aposta } = P.montarJogo('ponto', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Chance', chanceEl), numeroEl('Prêmio', premioEl), numeroEl('Rolagens', rolEl)), h('div', { class: 'ponto-topo' }, copo, puck), hist, status],
+  opcoes: [h('div', null, h('div', { class: 'rotulo-campo' }, 'Seu lado'), segLado), dicaLado], botoes: [btn], regras: regras()
+});
+
+function regras() {
+  const pp = PR.passe, pc = PR.contra;
+  return `<div class="estrutura-regras"><p>Na primeira rolagem de dois dados, a saída: soma 7 ou 11 o <b>passe</b> ganha; soma 2, 3 ou 12 o passe perde. Qualquer outra soma vira o <b>ponto</b>. Aí os dados rolam de novo até sair o ponto (o passe ganha) ou o 7 (o passe perde).</p>
+  <p>Quem aposta no <b>não passe</b> joga contra: ganha quando o passe perde, exceto na saída 12, que devolve a aposta.</p>
+  <h3>A conta</h3>${P.tabelaRegras(['Lado', 'Chance de ganhar', 'Devolve a aposta', 'Prêmio'], [['Passe', fmt.pct(pp.v * 100, 2), '—', multC(MULT.passe)], ['Não passe', fmt.pct(pc.v * 100, 2), fmt.pct(pc.e * 100, 2) + ' (saída 12)', multC(MULT.contra)]])}
+  <p>As duas apostas devolvem em média ${fmt.pctT(RTP * 100)}. Cada dado é sorteado com o gerador seguro do navegador, e a sequência inteira de rolagens é sorteada e gravada antes de os dados começarem a girar.</p></div>`;
+}
+const rotulo = (s) => (s === 7 ? 'sete' : String(s));
+
+function pintar(s, cls) { hist.append(h('li', { class: 'ponto-r ' + (cls || '') }, String(s))); }
+async function girar(a, b) {
+  if (P.reduzMovimento()) { d1.para(a, 0, 0); d2.para(b, 0, 0); await esperar(80); return; }
+  d1.para(a, 3, 950); d2.para(b, 4, 1050); for (let k = 0; k < 6; k++) { Som.tocar('giro', k); await esperar(150); } await esperar(220); Som.clack(8);
+}
+async function rolar() {
+  if (ocupado) return; const ap = aposta.valor(), rolagens = SORT.ponto(), r = MAT.pontoResolve(rolagens);
+  const resultado = lado === 'passe' ? (r.passe ? 'ganha' : 'perde') : r.contra;
+  const pg = resultado === 'ganha' ? pagar(ap, MULT[lado]) : resultado === 'empate' ? ap : 0;
+  const id = Eco.apostar('ponto', ap, { lado, rolagens, ponto: r.ponto });
+  if (!id) return;
+  Eco.decidir(id, pg, { lado, rolagens, ponto: r.ponto, resultado }); /* o resultado fica gravado antes de os dados girarem */
+  ocupado = true; rodada = { id, ap }; hist.replaceChildren(); puck.classList.remove('on'); puck.querySelector('b').textContent = '—'; somaEl.textContent = '…';
+  atualizar(); status.textContent = 'Rolando a saída…';
+  let ponto = 0;
+  for (let i = 0; i < rolagens.length; i++) {
+    const [a, b] = rolagens[i], s = a + b; rolEl.textContent = String(i + 1);
+    UI.tensao(ponto ? (i >= 4 ? 3 : 2) : 0); await girar(a, b); somaEl.textContent = String(s);
+    if (i === 0) {
+      if (s === 7 || s === 11) { pintar(s, 'bom'); status.textContent = `Saiu ${s}: passe na saída!`; Som.tocar('nivel'); }
+      else if (s === 2 || s === 3 || s === 12) { pintar(s, 'ruim'); status.textContent = `Saiu ${s}: o passe perde na saída.`; Som.tocar('queda'); }
+      else { ponto = s; pintar(s, 'ponto'); puck.classList.add('on'); puck.querySelector('b').textContent = String(s); Som.tocar('nivel'); Som.vibrar(20); status.textContent = `O ponto é ${s}. Agora precisa sair ${s} antes do 7.`; await esperar(P.reduzMovimento() ? 60 : 700); }
+    } else {
+      const fe = s === ponto, sete = s === 7; pintar(s, fe ? 'bom' : sete ? 'ruim' : '');
+      if (fe) { status.textContent = `Saiu ${s}: fez o ponto!`; Som.tocar('grande'); } else if (sete) { status.textContent = 'Saiu 7: o ponto caiu.'; Som.tocar('bomba'); UI.tremer(palco, 1); } else { status.textContent = `Saiu ${s}. Continua: precisa do ${ponto} antes do 7.`; Som.tocar('tick', i); await esperar(P.reduzMovimento() ? 60 : 520); }
+    }
+  }
+  UI.tensao(0); const res = Eco.encerrar(id); ocupado = false;
+  const nome = lado === 'passe' ? 'passe' : 'não passe';
+  if (resultado === 'ganha') { status.textContent = `Seu ${nome} ganhou! +${fmt.moedas(res.lucro)} moedas.`; UI.celebrar(res, palco); }
+  else if (resultado === 'empate') { status.textContent = 'Saiu 12 na saída: o não passe empata e a aposta volta.'; Som.tocar('volta'); }
+  else { status.textContent = `Seu ${nome} perdeu desta vez.`; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', ponto ? `Ponto ${ponto}` : 'Na saída'); Som.tocar('perda'); }
+  atualizar();
+}
+function atualizar() {
+  segLado.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === lado)); b.disabled = ocupado; });
+  chanceEl.textContent = fmt.pct(PR[lado].v * 100, 2); premioEl.textContent = multC(MULT[lado]); if (!ocupado) rolEl.textContent = rodada ? rolEl.textContent : '0';
+  dicaLado.textContent = lado === 'passe' ? 'Passe: ganha com 7 ou 11 na saída, ou se o ponto sair antes do 7.' : `Não passe: ganha com 2 ou 3 na saída ou se o 7 sair antes do ponto. Saída 12 devolve a aposta (${fmt.pct(PR.contra.e * 100, 2)}).`;
+  aposta.travar(ocupado); btn.textContent = ocupado ? 'Rolando…' : `Rolar · ${fmt.moedas(aposta.valor())}`; btn.disabled = ocupado;
+}
+aposta.aoMudar(atualizar);
+P.retomar('ponto'); atualizar();
+
+})();
+</script>
+</body>
+</html>

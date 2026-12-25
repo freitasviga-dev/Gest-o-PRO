@@ -1,0 +1,375 @@
+PARQUE SORTE CERTA, versão 2.0.0
+================================
+
+O QUE É
+-------
+Um parque de 35 jogos de brincadeira que roda direto no navegador e no
+celular, e funciona no GitHub Pages do jeito que está. As moedas são
+virtuais: ninguém compra, saca ou troca por dinheiro.
+
+  23 jogos de sorte, cada um com a taxa de retorno que você escolhe
+     (Mines, Foguete, Plinko, Dice, Moeda, Roleta Imperial, Goal, Hilo,
+     Mira, Torre, Balão, Fruteira, Hotline, Raspadinha, Joquempô, Corrida,
+     Roda da Fortuna, Diamantes, Bingo, Banqueiro, Três Portas, Vinte e
+     Um, Dados do Ponto)
+   4 duelos e mesas para 2 a 4 pessoas, ou contra robôs 🤖
+     (Duelo de Dados, Cara a Cara, Bingão, Tabuleiro da Sorte)
+   6 jogos de treino grátis, de habilidade, sem aposta
+     (Reflexo, Memória, Sequência, Tiro ao Alvo, Duelo do Oeste,
+     Cabo de Guerra)
+   2 salas ao vivo, onde todo mundo vê o mesmo resultado ao mesmo tempo
+     (Foguete ao Vivo e Roleta ao Vivo)
+
+Mais: nível sem fim, missões do dia, da semana e do mês, Roteiro do Parque,
+Maestria de cada jogo, Passe do Parque, presente diário, roda, 90
+figurinhas (cada uma também brilhante), Perfil, Placar, a página Regras e
+transparência e o painel Bastidores.
+
+
+DOIS MODOS DE USO
+-----------------
+1) SÓ NESTE APARELHO (já vem pronto, não precisa configurar nada)
+   Tudo funciona: os 35 jogos, as salas ao vivo (precisam de internet, o
+   sorteio é público), os duelos e mesas contra robôs, missões, figurinhas.
+   Não existe conta, ID de suporte, placar, desafio entre pessoas nem
+   painel. O progresso fica só no aparelho (dá para fazer backup no Perfil).
+
+2) COM CONTAS (Firebase, a parte 2 deste arquivo)
+   Liga: conta só com nome e senha, ID de suporte para cada jogador,
+   progresso em qualquer aparelho, placar por nível, desafios entre
+   pessoas, painel Bastidores (ver jogadores, suspender, ajustar retorno,
+   fechar salas, avisos, manutenção).
+
+Você pode subir o site no modo 1 hoje e ligar o modo 2 depois, é só
+preencher duas linhas no ajustes.js.
+
+
+PARTE 1 · SUBIR O SITE NO GITHUB
+--------------------------------
+ANTES DE TROCAR O SITE ANTIGO (importante)
+ 1. Quem tem saldo de dinheiro de verdade no site antigo precisa receber de
+    volta antes da troca. O site novo não enxerga esses saldos.
+ 2. O site antigo guardava telefone e senha dos jogadores (a senha em texto
+    puro) no Firebase. Esses dados continuam lá mesmo depois que você trocar
+    os arquivos. Apague o banco de dados antigo no painel do Firebase, ou
+    pelo menos feche as regras de acesso. O histórico do GitHub também
+    guarda os arquivos antigos, inclusive a configuração de acesso ao
+    Firebase, então apagar só os arquivos do site não basta. Para o parque
+    novo, use um projeto NOVO no Firebase (parte 2), nunca o antigo.
+ 3. Avise os jogadores de que o parque mudou para moedas virtuais.
+
+COMO SUBIR
+ 1. Abra o repositório do site no GitHub.
+ 2. Se ainda estiverem lá, apague estes 5 arquivos antigos (abra cada um,
+    toque nos três pontinhos, Delete file, Commit changes):
+       login.html   saldo.html   saque.html   admin.html   faturamento.html
+    Se existir qualquer outro arquivo ou pasta do site antigo, apague
+    também. O site novo não usa nada do antigo.
+ 3. Descompacte o zip no seu aparelho. Entre na pasta e selecione TODOS os
+    arquivos (não a pasta).
+ 4. No repositório: Add file, Upload files, escolha os arquivos, escreva uma
+    mensagem (por exemplo "Parque Sorte Certa 2.0") e toque em Commit
+    changes. Se o GitHub perguntar se pode substituir arquivos que já
+    existem, pode. Se você já tinha subido a versão 1.0, é só subir por
+    cima. ATENÇÃO: antes, copie o seu ajustes.js atual para outro lugar. Se
+    você já tinha mudado taxas ou o WhatsApp nele, junte as mudanças no
+    ajustes.js novo antes de subir.
+ 5. Espere 1 a 2 minutos. O GitHub Pages publica sozinho.
+
+Os arquivos têm que ficar todos juntos na raiz do repositório, sem subpasta.
+Suba todos de uma vez: o modo offline guarda uma cópia de tudo.
+
+
+PARTE 2 · LIGAR AS CONTAS E O MULTIPLAYER (Firebase)
+----------------------------------------------------
+Dica: é muito mais fácil fazer isto num computador. No celular dá, mas
+peça o "site para computador" no navegador.
+
+Você vai criar um projeto NOVO e gratuito no Firebase (do Google), ligar o
+login por nome e senha, criar o banco, colar as regras de segurança e
+copiar duas informações para o ajustes.js. Os nomes dos menus podem mudar um
+pouco com o tempo; os termos abaixo vêm em português e em inglês.
+
+2.1 CRIAR O PROJETO
+  Entre em console.firebase.google.com com a sua conta Google. Adicionar
+  projeto (Add project). Dê um nome (por exemplo "parque-sorte-certa").
+  O Google Analytics pode ficar desligado: o parque não usa.
+
+2.2 LIGAR O LOGIN POR NOME E SENHA
+  Menu Criação (Build) > Authentication > Começar (Get started) > aba
+  Método de login (Sign-in method) > E-mail/senha (Email/Password) > Ativar
+  (Enable) > Salvar. Deixe desligada a opção "link por e-mail" (sem senha).
+  O parque não pede e-mail: o nome do jogador vira internamente um e-mail
+  de mentira, nome@jogador.invalid, só para o Firebase guardar a senha com
+  segurança. Você vai ver isso na lista de usuários. Como não existe e-mail
+  real, NÃO dá para recuperar senha esquecida: o jogador cria outra conta.
+
+2.3 CRIAR O BANCO
+  Menu Criação (Build) > Realtime Database > Criar banco de dados (Create
+  database). Escolha a região (Estados Unidos serve) e "Iniciar no modo
+  bloqueado" (Locked mode) > Ativar. É o Realtime Database, não o
+  Firestore.
+
+2.4 PUBLICAR AS REGRAS DE SEGURANÇA (não pule)
+  No Realtime Database, aba Regras (Rules): apague tudo o que estiver lá,
+  cole o conteúdo do arquivo regras-firebase.json deste pacote (abra o
+  arquivo, selecione tudo, copie) e toque em Publicar (Publish). Sem isso o
+  banco fica bloqueado e nada funciona. As regras fazem o seguinte: cada
+  jogador só lê e grava os próprios dados; o placar e a configuração são
+  públicos para leitura; o nome e o ID de suporte não mudam depois de
+  criados; os convites de desafio só vão para quem está online; só você
+  (administrador) lê a lista de jogadores e grava a moderação e a
+  configuração. As regras não foram testadas por mim no serviço real (veja
+  o teste guiado abaixo); se o console avisar de erro ao publicar, me mande
+  a mensagem.
+
+2.5 COPIAR OS DOIS DADOS PARA O AJUSTES.JS
+  Engrenagem ao lado de "Visão geral do projeto" > Configurações do projeto
+  (Project settings) > Geral > role até "Seus apps" (Your apps) > ícone web
+  </> > dê um apelido > Registrar app. Aparece um bloco "firebaseConfig":
+  copie o valor de apiKey. O endereço do banco (databaseURL) aparece nesse
+  bloco ou no topo da aba Dados do Realtime Database; começa com https://
+  e termina em firebaseio.com ou firebasedatabase.app.
+  Abra o ajustes.js no GitHub (lápis), vá até o final e preencha:
+      nuvem: { apiKey: "COLE_AQUI", databaseURL: "COLE_AQUI" }
+  Salve com Commit changes. A apiKey do Firebase não é segredo (ela vai
+  estar visível no site de qualquer jeito); quem protege os dados são as
+  regras do passo 2.4. Se quiser reforçar, no Google Cloud Console >
+  APIs e serviços > Credenciais, restrinja essa chave ao endereço do seu
+  site (restrição por "referenciador HTTP").
+
+2.6 VIRAR ADMINISTRADOR
+  a) Abra o site e crie a sua conta (menu Perfil > Entrar, ou entrar.html).
+  b) Abra painel.html (por exemplo, seusite.github.io/painel.html). Como
+     você ainda não é administrador, a tela mostra o seu código de usuário
+     (uid) e a linha exata para copiar: admins / SEU_UID = true.
+  c) No Firebase, Realtime Database > Dados (Data): no nome do banco no
+     topo, toque no + e crie o filho "admins". Dentro dele, crie o filho
+     com o seu uid (o código copiado) e o valor true (sem aspas, é o
+     booleano). Adicionar.
+  d) Atualize o painel.html: agora ele abre. O endereço do painel não
+     aparece em nenhum menu do site, e a página não é indexada pelo Google.
+     Mesmo que alguém descubra o endereço, sem estar na lista admins não
+     vê nada.
+
+2.7 TESTE GUIADO (faça uma vez, depois de ligar)
+  Eu testei tudo isto com um Firebase de mentirinha que imita o serviço;
+  não consegui falar com o Firebase de verdade nem com o sorteio público
+  (drand) daqui. Este teste é o primeiro com o serviço real. Use dois
+  aparelhos, ou o navegador normal e uma aba anônima.
+   1. Crie a conta "teste01". Perfil mostra um ID de 7 números. No Firebase,
+      Authentication > Usuários mostra teste01@jogador.invalid. No Realtime
+      Database > Dados aparecem jogadores, ids, estado e placar.
+   2. Jogue algumas rodadas. Abra o Placar: seu nome e nível aparecem
+      (pode levar alguns segundos).
+   3. Na outra aba, tente criar "teste01" de novo: tem que recusar ("Esse
+      nome já está em uso"). Crie "teste02".
+   4. Entre com "teste01" na outra aba: a primeira avisa que a conta foi
+      aberta em outro aparelho (só um aparelho por vez).
+   5. Abra o painel.html com a sua conta administradora: Resumo mostra as
+      contas; em Jogadores, abra o teste01 e veja o resumo dele.
+   6. Duelo: com teste01 e teste02 online, em cada uma abra Duelo de Dados,
+      categoria Iniciante, e chame o desafio. Na outra, o convite aparece em
+      até uns 5 segundos. Ao aceitar, os dois veem o mesmo resultado.
+   7. Ao vivo: abra "Ao vivo" nas duas. Na Roleta ao Vivo os dois veem a
+      mesma casa sair; no Foguete ao Vivo, a mesma explosão.
+   8. Painel > Jogadores > teste02 > Suspender: em até 1 minuto a conta
+      mostra a tela de suspensão. Reative.
+   9. Perfil > Excluir minha conta (com teste02): o usuário some do
+      Authentication e o jogadores/<uid> some do banco.
+  10. Opcional: Realtime Database > Regras > "Simulador de regras" (Rules
+      Playground) para testar casos específicos.
+  Se algo falhar, a tela do parque mostra um aviso. Os mais comuns:
+   "O login por nome e senha ainda não foi ligado" → passo 2.2.
+   "A chave (apiKey) ... não foi aceita" → passo 2.5, copie a chave inteira.
+   "O endereço do banco ... parece errado" → passo 2.5, confira a databaseURL.
+   "O servidor recusou ... regras do banco" → passo 2.4, publique as regras.
+   Se for outro erro, abra o site num computador, tecle F12, aba Console, e
+   me mande a mensagem em vermelho.
+
+
+PARTE 3 · O PAINEL BASTIDORES (painel.html)
+-------------------------------------------
+  Resumo       contas, quem está online agora, contas suspensas, moedas nas
+               carteiras, rodadas e o retorno observado de verdade.
+  Jogadores    busca por nome ou ID de suporte, ordenação, ficha com as
+               estatísticas por jogo, suspender e reativar com motivo,
+               planilha CSV para baixar.
+  Salas        abre e fecha cada sala ao vivo; liga e desliga os desafios
+               entre pessoas (ficam só os robôs).
+  Jogos        muda o retorno (RTP) de cada jogo sem subir arquivo. Mostra o
+               retorno efetivo e o observado, e avisa quando há diferença
+               grande (com amostra suficiente). O que o painel grava vale
+               por cima do ajustes.js; "Voltar tudo ao padrão" desfaz.
+  Avisos       publica ou tira um recado para os jogadores, liga e desliga a
+               manutenção do parque, e guarda o histórico das mudanças.
+
+O painel NÃO tem botão para dar, vender ou tirar moedas de ninguém. É de
+propósito (veja "Antes de vender moedas", abaixo).
+
+Atenção: a suspensão vale para quem usa o site normalmente. Quem sabe mexer
+no navegador consegue contornar. Ela serve para moderar, não é uma trava de
+segurança. Não há filtro automático de nomes ofensivos: quem aparecer com
+um nome assim, você suspende pelo painel.
+
+Pedido de exclusão de dados (LGPD): o jogador mesmo apaga pela tela do
+Perfil. Se alguém pedir por você, apague no Firebase (Authentication >
+excluir o usuário) e, no Realtime Database, estes caminhos com o uid dele:
+jogadores/uid, estado/uid, sessao/uid, placar/uid, presenca/uid,
+moderacao/uid, convites/uid, e ids/NUMERO_DO_ID (o ID de 7 números).
+
+
+PARTE 4 · COMO MUDAR AS TAXAS E O RESTO (arquivo ajustes.js)
+------------------------------------------------------------
+O ajustes.js é o único arquivo que você precisa editar. Abra no GitHub
+(lápis de editar), mude o número, toque em Commit changes. Em poucos minutos
+os jogadores já veem a mudança, e ela aparece na tela deles. Cada bloco do
+arquivo explica o que faz. Os principais:
+
+  rtp           Taxa de retorno de cada um dos 27 jogos de aposta, em %.
+                95 quer dizer que de cada 100 moedas apostadas, 95 voltam
+                aos jogadores e 5 ficam com a casa, em média, a longo
+                prazo. Vale de 50 a 99,5. O número que aparece na tela do
+                jogo, no lobby e na página Regras é sempre calculado a
+                partir deste valor, então nunca fica diferente do que o
+                jogo faz de verdade.
+  apostaNivel   Aposta máxima por nível (sobe aos poucos; sem limite a
+                partir de "apostaSemLimite").
+  taxaMesa      Taxa cobrada sobre a parte alta das apostas grandes.
+  mesas         Categorias dos duelos (valores, nível que libera), taxas
+                (4% se quem chamou ganha, 2% se quem aceitou ganha) e
+                bônus de quem aceita.
+  recarga       Quando as moedas acabam: volte em 15 minutos e pegue 100.
+                O tempo só volta a contar quando a pessoa pega.
+  bilhete       Preço do bilhete comprado com moedas e limite por dia.
+  conteudo      Figurinhas novas sem mexer no código.
+  eventos, novidades, temporada, presenteDiario, cofre, horaDourada
+  moedasIniciais, temaPadrao, lembreteMinutos, aviso, manutencao
+  salas, duelosPessoas, conta ("opcional" ou "obrigatoria"), nuvem
+  whatsapp, mensagemWhatsapp
+
+Com a nuvem ligada, o painel grava por cima de alguns destes valores
+(retorno, salas, duelos, aviso, manutenção). Se você muda o ajustes.js e
+nada acontece, veja se não há um valor do painel por cima (aba Jogos).
+
+Dica: depois de mudar o RTP de um jogo, o resultado de cada rodada continua
+sendo sorteado de verdade. O parque não olha o saldo de ninguém, não escolhe
+quem ganha e não muda o resultado no meio da rodada. Só a taxa muda.
+
+Regras do jogo que você deve conhecer (a página Regras mostra tudo isto
+para os jogadores, com os números lidos do código):
+ - Cada rodada rende XP fixo, não importa o valor da aposta. Rodadas muito
+   rápidas ou além do limite diário por jogo rendem só 25% do XP.
+ - Duelos e mesas: aceitar um desafio de outra pessoa paga taxa menor e dá
+   XP e selos de duelista (a cada 5 selos, um bilhete, até 2 por dia).
+ - Treino grátis: 1 moeda a cada 5 pontos, até 20 por rodada e 300 por dia.
+ - Cada jogador tem limite pessoal de aposta, limite de tempo por dia e
+   pausa, no Perfil. Diminuir vale na hora, aumentar só depois de 24 horas.
+
+
+PARTE 5 · LIMITES HONESTOS (leia antes de divulgar para muita gente)
+--------------------------------------------------------------------
+ - O saldo, o nível e o placar são calculados no aparelho de cada jogador
+   e só copiados para a nuvem. Quem sabe mexer no navegador consegue editar
+   os próprios números e aparecer no topo do placar. Para o jogo de
+   brincadeira com moedas grátis, isso só tira a graça do placar.
+ - Nos duelos entre pessoas, cada aparelho acerta a sua parte. As regras
+   limitam os prêmios por dia, mas duas contas combinadas ainda conseguem
+   passar moedas de uma para a outra perdendo de propósito.
+ - Foguete ao Vivo: o resultado de cada rodada vem de um sorteio público
+   (drand) e fica calculável por qualquer um assim que sai. Quem escrever
+   um script consegue tocar em "Retirar" na hora exata. A retirada
+   automática (o jeito normal de jogar) é justa, porque o jogador escolhe o
+   ponto antes de o sorteio existir.
+ - Qualquer pessoa pode criar contas em massa. O Firebase tem limites
+   próprios, mas para barrar isso de verdade é preciso verificação extra
+   (App Check) ou um servidor.
+ - Senha esquecida não tem recuperação (não há e-mail).
+ - O plano gratuito do Firebase costuma bastar para começar. Cada jogador
+   com a página aberta faz consultas pequenas e frequentes (convites a cada
+   5 segundos, presença a cada 30). Não consegui medir o consumo no serviço
+   real: acompanhe em Realtime Database > Uso e, se crescer, ligue um
+   alerta de orçamento.
+
+
+ANTES DE VENDER MOEDAS OU LEVAR PARA A PLAY STORE (leia)
+--------------------------------------------------------
+Este pacote NÃO vende moedas e o painel NÃO tem botão para dar ou vender
+moedas. Foi de propósito: do jeito que o parque é hoje, cobrar por moedas
+não seria seguro nem simples. O que falta antes:
+
+ 1. Um servidor que seja o dono do saldo. É a parte 5 acima: enquanto o
+    saldo vive no aparelho do jogador, moeda paga seria moeda que dá para
+    falsificar. Seria preciso conferir no servidor (por exemplo, com Cloud
+    Functions do Firebase) cada rodada, cada compra, cada retirada do
+    Foguete ao Vivo e cada acerto de duelo, e trocar a suspensão de
+    cliente por uma de servidor.
+ 2. Pagamento de verdade: na Play Store, moeda de jogo se vende pelo Google
+    Play Billing, e o servidor valida o recibo de cada compra. A loja
+    também pede política de privacidade pública, o formulário de segurança
+    dos dados, a classificação indicativa e, para quem tem conta, um jeito
+    de pedir a exclusão dentro do app e por um endereço na web. A página
+    Regras tem o texto de privacidade, mas ainda não existe uma página
+    separada de política nem de pedido de exclusão.
+ 3. A lei e as lojas. Eu não sou advogado: confirme com um antes.
+    - As figurinhas saem de caixas abertas com bilhetes, e os bilhetes hoje
+      podem ser comprados com moedas. Se as moedas passarem a ser
+      compradas com dinheiro, isso pode ser enquadrado como "caixa de
+      recompensa" (loot box). O ECA Digital (Lei 15.211/2025, em vigor
+      desde março de 2026) proíbe caixa de recompensa em jogo direcionado a
+      menores de 18 anos ou de acesso provável por eles, e cobra
+      verificação de idade confiável. Hoje o parque só pergunta "tenho 18
+      anos", e isso pode não bastar.
+    - A Google Play exige mostrar as chances de cada item antes e perto do
+      ponto da compra. As chances do parque já estão na página Regras.
+    - Jogo de azar simulado pode elevar a classificação indicativa.
+    - Pagar prêmio de verdade, ou aceitar dinheiro por jogo de sorte, exige
+      autorização do Ministério da Fazenda (Lei 14.790/2023). Sem ela é
+      operação clandestina. O parque não faz isso e não deve fazer.
+ 4. Para virar app: dá para empacotar este site como app da Play Store (por
+    exemplo, com o PWABuilder). Mas só depois dos itens acima.
+
+Enquanto as moedas forem só ganhas jogando, como hoje, o parque pode
+crescer com contas, placar e desafios sem esses riscos.
+
+
+COMO O JOGADOR INSTALA NO CELULAR
+---------------------------------
+Android (Chrome): menu dos três pontinhos, Instalar app.
+iPhone (Safari): botão de compartilhar, Adicionar à Tela de Início.
+Também tem o botão "Instalar no celular" no lobby e no Perfil, e quem
+instala ganha um bônus (configurável em ajustes.js). Depois de aberto uma
+vez, o parque funciona sem internet, menos as salas ao vivo, as contas e os
+desafios entre pessoas, que precisam de conexão.
+
+
+O QUE NÃO ESTÁ NESTE PACOTE, DE PROPÓSITO
+-----------------------------------------
+ - Depósito, saque, PIX e saldo em dinheiro.
+ - Qualquer coisa que mude o resultado de uma rodada de acordo com o caixa,
+   contas "especiais" (modo influenciador) e avisos de ganhadores
+   inventados. A página Regras diz isso para o jogador.
+ - Venda de moedas, ou botão de administrador para dar moedas.
+ - Cadastro por e-mail ou telefone, bate-papo livre e convite com bônus
+   (sem servidor, não dá para impedir fraude nisso).
+ - O WhatsApp ficou só como botão de suporte.
+
+
+ARQUIVOS DO PACOTE
+------------------
+index.html                  lobby
+*.html dos jogos            um por jogo (35)
+salas.html                  lista das salas ao vivo
+entrar.html placar.html     conta e placar (precisam da nuvem)
+painel.html                 painel Bastidores (só administrador)
+premios.html perfil.html regras.html
+ajustes.js                  as suas configurações (o único para editar)
+parque.js parque.css        o motor do parque e o visual
+sw.js manifest.webmanifest icone-*.png     app instalável e modo offline
+fonte-*.woff LICENCA-FONTES.txt            fontes Bitter e Fira Sans (OFL)
+regras-firebase.json        regras de segurança para colar no Firebase
+LEIA-ME.txt                 este arquivo (pode ficar ou sair do repositório)
+
+Se algo não abrir do jeito esperado depois de subir, espere 2 minutos e
+atualize a página puxando para baixo. Para o navegador pegar a versão nova
+logo, feche e abra o app instalado uma vez.

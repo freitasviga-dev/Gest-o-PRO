@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Banqueiro · Parque Sorte Certa</title>
+<meta name="description" content="Abra as caixas e decida se aceita a oferta do robô banqueiro.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, A, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'banqueiro' })) return;
+const RTP = rtpDe('banqueiro'), OFERTAS = A.banqueiro.ofertas, ABRE = MAT.BANQ_ABRE, N = 10;
+let rodada = null, ocupado = false;
+
+const fala = h('p', { class: 'banq-fala', 'aria-live': 'polite' });
+const rosto = h('div', { class: 'banq-rosto', 'aria-hidden': 'true' }, h('span', null, '🤖'), h('i', null, '💼'));
+const placar = h('ol', { class: 'banq-valores', 'aria-label': 'Valores nas caixas' });
+const grade = h('div', { class: 'banq-grade', role: 'group', 'aria-label': 'Caixas' });
+const decisao = h('div', { class: 'banq-decisao', hidden: true });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Aposte e escolha a sua caixa.');
+const donaEl = h('b'), faltaEl = h('b'), maxEl = h('b');
+const caixas = Array.from({ length: N }, (_, i) => h('button', { type: 'button', class: 'banq-caixa', 'data-i': i, 'aria-label': 'Caixa ' + (i + 1), onclick: () => tocar(i) },
+  h('span', { class: 'banq-tampa' }), h('b', null, String(i + 1)), h('em', null)));
+grade.append(...caixas);
+
+/* a barra de baixo troca de função: jogar → (oferta) aceitar / recusar ou ficar / trocar */
+let f1 = null, f2 = null, f3 = null;
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: () => f1 && f1() });
+const btn2 = h('button', { class: 'btn btn--papel btn--grande btn--cheio', type: 'button', hidden: true, onclick: () => f2 && f2() });
+const btn3 = h('button', { class: 'btn btn--roxo btn--grande btn--cheio', type: 'button', hidden: true, onclick: () => f3 && f3() });
+const { palco, aposta } = P.montarJogo('banqueiro', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Sua caixa', donaEl), numeroEl('Para abrir', faltaEl), numeroEl('Prêmio máximo', maxEl)), h('div', { class: 'banq-banca' }, rosto, fala), h('div', { class: 'banq-mesa' }, placar, grade), decisao, status],
+  opcoes: [h('p', { class: 'dica' }, 'Escolha a sua caixa e abra as outras. O banqueiro faz 3 ofertas: aceite ou siga em frente.')], botoes: [btn, btn2, btn3], regras: regras()
+});
+btn.parentNode.classList.add('acoes-flex'); f1 = comecar;
+
+function regras() {
+  const v = MAT.banqueiroValores(RTP), media = v.reduce((a, b) => a + b, 0) / N, otimo = MAT.banqueiroOtimo(v, OFERTAS);
+  return `<div class="estrutura-regras"><p>Há ${N} caixas com prêmios escondidos, de ${multC(v[0])} a ${multC(v[N - 1])} da aposta. Você escolhe uma caixa para ficar com você e abre as outras: primeiro ${ABRE[0]}, depois ${ABRE[1]} e depois ${ABRE[2]}. Depois de cada rodada o robô banqueiro faz uma oferta em dinheiro. Aceitar encerra o jogo. Recusar continua. Na última oferta você pode aceitar, ficar com a sua caixa ou trocar pela que sobrou.</p>
+  <h3>A conta</h3><p>Os prêmios são ${v.map(multC).join(', ')}. A média é ${fmt.pctT(media * 100)}: é o retorno de quem nunca aceita oferta. O banqueiro oferece ${OFERTAS.map(o => fmt.pctT(o * 100)).join(', ')} da média do que sobrou nas três rodadas, então aceitar costuma render menos do que seguir. Jogando do melhor jeito possível, o retorno médio fica em ${fmt.pctT(otimo * 100)}, sempre abaixo de ${fmt.pctT(media * 100)}. A oferta aparece na tela junto com a média das caixas, para você decidir com os números na mão.</p>
+  <p>Os valores das caixas são embaralhados com o gerador seguro do navegador antes de você escolher. O robô só calcula a oferta, não sabe o que tem na sua caixa e não muda nada.</p></div>`;
+}
+
+const restantes = r => r.valores.map((v, i) => i).filter(i => r.abertas.indexOf(i) < 0);
+const faltam = r => (r.fase === 'abre' ? ABRE[r.r] - r.abertasRodada : 0);
+function falar(t) { fala.textContent = t; }
+function salvar() { const r = rodada; Eco.info(r.id, { valores: r.valores, dono: r.dono, abertas: r.abertas.slice(), fase: r.fase, r: r.r, abertasRodada: r.abertasRodada, oferta: r.oferta }); }
+
+function comecar() {
+  if (rodada && !rodada.fim) return;
+  const ap = aposta.valor(), valores = SORT.banqueiro(RTP);
+  const id = Eco.apostar('banqueiro', ap, { valores, dono: -1, abertas: [], fase: 'escolhe', r: 0, abertasRodada: 0 });
+  if (!id) return;
+  rodada = { id, ap, valores, dono: -1, abertas: [], fase: 'escolhe', r: 0, abertasRodada: 0, oferta: 0, fim: false };
+  caixas.forEach(c => { c.className = 'banq-caixa'; c.querySelector('em').textContent = ''; c.disabled = false; });
+  decisao.hidden = true; Som.tocar('clique'); falar('Escolha a sua caixa. Ela fica com você até o fim.'); status.textContent = 'Toque numa caixa para ser a sua.'; pintarPlacar(); atualizar();
+}
+function pintarPlacar() {
+  const v = rodada ? rodada.valores : MAT.banqueiroValores(RTP), abertos = rodada ? rodada.abertas.map(i => rodada.valores[i]) : [];
+  const usados = abertos.slice();
+  placar.replaceChildren(...v.slice().sort((a, b) => a - b).map(x => { const k = usados.indexOf(x), aberto = k >= 0; if (aberto) usados.splice(k, 1); return h('li', { class: 'banq-val' + (aberto ? ' ab' : '') + (x >= 2 ? ' alto' : '') }, multC(x)); }));
+}
+
+async function tocar(i) {
+  const r = rodada; if (!r || r.fim || ocupado || r.abertas.indexOf(i) >= 0 || (r.fase !== 'escolhe' && r.fase !== 'abre')) return;
+  if (r.fase === 'escolhe') {
+    r.dono = i; r.fase = 'abre'; r.r = 0; r.abertasRodada = 0; caixas[i].classList.add('minha'); Som.tocar('pop'); Som.vibrar(14); salvar();
+    falar(`A caixa ${i + 1} é a sua. Agora abra ${ABRE[0]} caixas.`); status.textContent = `Abra ${ABRE[0]} caixas.`; atualizar(); return;
+  }
+  if (i === r.dono) return;
+  ocupado = true; const v = r.valores[i]; r.abertas.push(i); r.abertasRodada++; salvar();
+  const c = caixas[i]; c.classList.add('abrindo'); Som.tocar('clique'); await esperar(260);
+  c.classList.add('aberta', v >= 2 ? 'alta' : v >= 0.8 ? 'media' : 'baixa'); c.querySelector('em').textContent = multC(v); pintarPlacar();
+  if (v >= 2) { Som.tocar('bomba'); Som.vibrar([60, 30, 60]); UI.tremer(palco, 1); falar('Ih, saiu um prêmio alto. Ele não está mais no jogo.'); }
+  else if (v >= 0.8) { Som.tocar('gema', 2); falar('Um prêmio médio saiu do jogo.'); }
+  else { Som.tocar('gema', 6); falar(v === 0 ? 'Caixa vazia! Isso é bom para você.' : 'Prêmio baixo fora do jogo. Boa!'); }
+  ocupado = false;
+  if (r.abertasRodada >= ABRE[r.r]) { await esperar(500); oferecer(); } else atualizar();
+}
+
+async function oferecer() {
+  const r = rodada, rest = restantes(r), vals = rest.map(i => r.valores[i]), media = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const final = r.r === ABRE.length - 1, outra = rest.find(i => i !== r.dono);
+  r.oferta = MAT.banqueiroOferta(vals, OFERTAS[r.r]); r.fase = 'oferta'; salvar(); ocupado = true; atualizar();
+  UI.tensao(r.r === 2 ? 3 : 2); falar('O telefone do banqueiro está tocando…'); status.textContent = 'O banqueiro está ligando…'; Som.tocar('giro', 1); Som.tambor(0.9, true); await esperar(P.reduzMovimento() ? 100 : 1100);
+  Som.tocar('queda'); ocupado = false;
+  falar(`Eu ofereço ${multC(r.oferta)} da aposta, ${fmt.moedas(pagar(r.ap, r.oferta))} moedas. Aceita?`);
+  status.textContent = `A média do que sobrou é ${multC(media)}. A oferta é ${fmt.pctT(media ? r.oferta / media * 100 : 0)} dela.`;
+  decisao.replaceChildren(h('div', { class: 'banq-oferta' }, h('small', null, final ? 'Última oferta do banqueiro' : 'Oferta do banqueiro'), h('b', { class: 'num' }, multC(r.oferta)), h('span', null, `= ${fmt.moedas(pagar(r.ap, r.oferta))} moedas`)));
+  r.outra = outra; decisao.hidden = false; atualizar();
+}
+function seguir() {
+  const r = rodada; if (!r || r.fase !== 'oferta') return;
+  r.r++; r.fase = 'abre'; r.abertasRodada = 0; decisao.hidden = true; UI.tensao(0); Som.tocar('clique'); salvar();
+  falar(`Recusou! Abra mais ${ABRE[r.r]} ${ABRE[r.r] === 1 ? 'caixa' : 'caixas'}.`); status.textContent = `Abra ${ABRE[r.r]} ${ABRE[r.r] === 1 ? 'caixa' : 'caixas'}.`; atualizar();
+}
+async function fim(como, outra) {
+  const r = rodada; if (!r || r.fim || r.fase !== 'oferta') return; r.fim = true; r.fase = 'fim'; ocupado = true; decisao.hidden = true; UI.tensao(0);
+  const mult = como === 'aceitou' ? r.oferta : como === 'ficou' ? r.valores[r.dono] : r.valores[outra], pg = pagar(r.ap, mult);
+  Eco.decidir(r.id, pg, { valores: r.valores, dono: r.dono, abertas: r.abertas, como, mult, oferta: r.oferta }); /* gravado antes de mostrar */
+  const res = Eco.encerrar(r.id);
+  /* mostra o que tinha em cada caixa que sobrou */
+  const rest = restantes(r), outraCaixa = rest.find(i => i !== r.dono);
+  rest.forEach(i => { const c = caixas[i]; c.classList.add('aberta', 'revelada', r.valores[i] >= 2 ? 'alta' : r.valores[i] >= 0.8 ? 'media' : 'baixa'); c.querySelector('em').textContent = multC(r.valores[i]); });
+  r.abertas = r.valores.map((_, i) => i); pintarPlacar();
+  const minha = r.valores[r.dono];
+  if (como === 'aceitou') { falar(res.ganhou ? 'Negócio fechado! Você ganhou.' : 'Negócio fechado.'); status.textContent = `Você aceitou ${multC(r.oferta)}. A sua caixa tinha ${multC(minha)}${minha > r.oferta ? ': seguir teria rendido mais.' : minha < r.oferta ? ': aceitar foi uma boa!' : '.'}`; }
+  else if (como === 'ficou') status.textContent = `A sua caixa tinha ${multC(minha)}. A outra tinha ${multC(r.valores[outraCaixa])}.`;
+  else status.textContent = `Você trocou e levou ${multC(r.valores[outra])}. A sua caixa original tinha ${multC(minha)}.`;
+  if (res.ganhou) { UI.celebrar(res, palco); Som.tocar(res.mult >= 2 ? 'grande' : 'ganho'); } else { Som.tocar(res.pg > 0 ? 'volta' : 'perda'); if (!res.pg) { UI.tremer(palco, 1); } }
+  if (res.ganhou === false && res.pg === 0) UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', 'Caixa vazia');
+  ocupado = false; atualizar();
+}
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), oferta = ativa && r.fase === 'oferta', final = oferta && r.r === ABRE.length - 1;
+  donaEl.textContent = r && r.dono >= 0 ? String(r.dono + 1) : '—'; faltaEl.textContent = r && r.fase === 'abre' ? String(faltam(r)) : '—';
+  maxEl.textContent = multC(Math.max(...(r ? r.valores : MAT.banqueiroValores(RTP))));
+  aposta.travar(ativa);
+  const pr = oferta ? fmt.moedas(pagar(r.ap, r.oferta)) : '';
+  if (oferta && ocupado) {
+    btn2.hidden = btn3.hidden = true; f1 = f2 = f3 = null; btn.textContent = 'O banqueiro está ligando…'; btn.className = 'btn btn--papel btn--grande btn--cheio'; btn.disabled = true;
+  } else if (oferta) {
+    btn.textContent = 'Aceitar ' + pr; btn.className = 'btn btn--mostarda btn--grande btn--cheio'; btn.disabled = ocupado; f1 = () => fim('aceitou');
+    btn2.hidden = false; btn2.disabled = ocupado; btn2.textContent = final ? 'Ficar com a ' + (r.dono + 1) : 'Recusar'; f2 = final ? () => fim('ficou') : seguir;
+    btn3.hidden = !final; btn3.disabled = ocupado; btn3.textContent = final ? 'Trocar pela ' + ((r.outra != null ? r.outra : restantes(r).find(i => i !== r.dono)) + 1) : ''; f3 = final ? () => fim('trocou', r.outra != null ? r.outra : restantes(r).find(i => i !== r.dono)) : null;
+  } else {
+    btn2.hidden = btn3.hidden = true; f2 = f3 = null; f1 = ativa ? null : comecar;
+    btn.textContent = ativa ? (r.fase === 'escolhe' ? 'Escolha a sua caixa' : `Abra ${faltam(r)} ${faltam(r) === 1 ? 'caixa' : 'caixas'}`) : `Jogar com ${fmt.moedas(aposta.valor())}`;
+    btn.className = 'btn btn--' + (ativa ? 'papel' : 'verde') + ' btn--grande btn--cheio'; btn.disabled = ativa;
+  }
+}
+aposta.aoMudar(atualizar);
+const aberta = P.retomar('banqueiro')[0];
+if (aberta && aberta.info && aberta.info.valores && aberta.info.fase) {
+  const i = aberta.info; rodada = { id: aberta.id, ap: aberta.ap, valores: i.valores, dono: i.dono, abertas: i.abertas || [], fase: i.fase, r: i.r || 0, abertasRodada: i.abertasRodada || 0, oferta: i.oferta || 0, fim: false }; aposta.definir(aberta.ap);
+  rodada.abertas.forEach(k => { const c = caixas[k], v = rodada.valores[k]; c.classList.add('aberta', v >= 2 ? 'alta' : v >= 0.8 ? 'media' : 'baixa'); c.querySelector('em').textContent = multC(v); });
+  if (rodada.dono >= 0) caixas[rodada.dono].classList.add('minha');
+  pintarPlacar(); status.textContent = 'Sua rodada continua de onde parou.'; if (rodada.fase === 'oferta' || (rodada.fase === 'abre' && rodada.abertasRodada >= ABRE[rodada.r])) oferecer(); else atualizar();
+} else { pintarPlacar(); atualizar(); }
+
+})();
+</script>
+</body>
+</html>

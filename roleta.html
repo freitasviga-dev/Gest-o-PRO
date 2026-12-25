@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Roleta Imperial · Parque Sorte Certa</title>
+<meta name="description" content="Vermelho, preto ou verde: gire a roleta.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, esperar, $$ } = P;
+if (!P.iniciar({ jogo: 'roleta' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('roleta');
+const PAG = MAT.roletaPag(RTP), PROB = { vermelho: 7 / 15, preto: 7 / 15, verde: 1 / 15 };
+const COR = { vermelho: '#F0432F', preto: '#1E2030', verde: '#12B886' }, NOME = { vermelho: 'Vermelho', preto: 'Preto', verde: 'Verde' };
+let escolha = 'vermelho', girando = false, rot = 0, ultimos = [];
+
+/* ----- roda em SVG ----- */
+const pt = (r, a) => [100 + r * Math.sin(a * Math.PI / 180), 100 - r * Math.cos(a * Math.PI / 180)];
+function setor(i) {
+  const a0 = i * 24 - 12, a1 = a0 + 24, [x0, y0] = pt(96, a0), [x1, y1] = pt(96, a1), [x2, y2] = pt(50, a1), [x3, y3] = pt(50, a0);
+  const cor = COR[SORT.roletaCor(i)];
+  return `<path d="M${x0} ${y0}A96 96 0 0 1 ${x1} ${y1}L${x2} ${y2}A50 50 0 0 0 ${x3} ${y3}Z" fill="${cor}" stroke="#FFF4DA" stroke-width="1.6"/><text x="100" y="27" transform="rotate(${i * 24} 100 100)" text-anchor="middle" font-family="Bitter,serif" font-weight="900" font-size="15" fill="#FFF4DA">${i}</text>`;
+}
+const rodaSvg = `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="99" fill="#7A4A1A" stroke="#0A0C2A" stroke-width="2"/>${Array.from({ length: 15 }, (_, i) => setor(i)).join('')}<circle cx="100" cy="100" r="49" fill="#FFB81F" stroke="#0A0C2A" stroke-width="3"/><circle cx="100" cy="100" r="38" fill="#171B4E" stroke="#FFF4DA" stroke-width="3"/><text x="100" y="112" text-anchor="middle" font-size="34">👑</text></svg>`;
+const roda = h('div', { class: 'roleta-roda', html: rodaSvg });
+const bola = h('div', { class: 'roleta-bola' }, h('i'));
+const ponteiro = h('div', { class: 'roleta-ponteiro', 'aria-hidden': 'true' });
+const mesa = h('div', { class: 'roleta-mesa' }, h('div', { class: 'roleta-aro' }, roda, bola), ponteiro);
+const resultadoEl = h('div', { class: 'roleta-saiu', 'aria-live': 'polite' }, 'Escolha uma cor e gire.');
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos resultados' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+
+/* ----- cores e controles ----- */
+const botoesCor = ['vermelho', 'preto', 'verde'].map(c => h('button', { type: 'button', class: 'cor-escolha cor-' + c, 'data-c': c, 'aria-pressed': String(c === escolha), onclick: () => { if (!girando) { escolha = c; Som.tocar('clique'); atualizar(); } } },
+  h('b', null, NOME[c]), h('span', null, fmt.multT(PAG[c]) + ' · ' + fmt.pct(PROB[c] * 100, 1))));
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, mesa, resultadoEl, h('div', { class: 'cores-roleta', role: 'group', 'aria-label': 'Escolha a cor da aposta' }, botoesCor), historico, status);
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'roleta' });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: girar });
+controles.append(h('div', { class: 'acoes-jogo' }, btnPrincipal));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const r = MAT.roletaRtp(PAG);
+  return `<div class="estrutura-regras"><p>A roda tem 15 casas: o 0 verde, sete casas vermelhas (números ímpares) e sete pretas (números pares). Todas as casas têm a mesma chance de sair.</p>
+  ${P.tabelaRegras(['Cor', 'Chance', 'Prêmio'], [['Vermelho', fmt.pct(700 / 15, 2), fmt.multT(PAG.vermelho)], ['Preto', fmt.pct(700 / 15, 2), fmt.multT(PAG.preto)], ['Verde', fmt.pct(100 / 15, 2), fmt.multT(PAG.verde)]])}
+  <h3>Retorno</h3><p>Apostando no vermelho ou no preto, o retorno médio é ${fmt.pctT(r.cor * 100)}. Apostando no verde, ${fmt.pctT(r.verde * 100)}. É o retorno calculado a partir da tabela acima, sem arredondar para parecer maior.</p>
+  <h3>Sorteio</h3><p>A casa sorteada é escolhida com o gerador seguro do navegador na hora em que você gira. A animação apenas mostra a casa que já saiu.</p></div>`;
+}
+P.jogoTopo(app, 'roleta', { regras: regras(), rtpTxt: P.rtpTexto('roleta') });
+
+function anguloAtual() { const m = getComputedStyle(roda).transform; if (!m || m === 'none') return 0; const [a, b] = m.slice(7, -1).split(',').map(Number); return Math.atan2(b, a) * 180 / Math.PI; }
+async function girar() {
+  if (girando) return;
+  const ap = aposta.valor(), i = SORT.roleta(), cor = SORT.roletaCor(i), venceu = cor === escolha, mult = PAG[escolha], pg = venceu ? pagar(ap, mult) : 0;
+  const id = Eco.apostar('roleta', ap, { escolha });
+  if (!id) return;
+  Eco.decidir(id, pg, { i, cor, escolha, mult });
+  girando = true; atualizar(); status.textContent = 'Girando…'; resultadoEl.textContent = '…'; resultadoEl.className = 'roleta-saiu';
+  const dur = P.reduzMovimento() ? 0 : 5200;
+  const alvo = rot + 360 * 5 + (((-i * 24 - rot + (P.rand() - 0.5) * 14) % 360) + 360) % 360;
+  if (dur) {
+    roda.style.transition = `transform ${dur}ms cubic-bezier(.1,.62,.12,1)`;
+    bola.style.transition = `transform ${dur - 700}ms cubic-bezier(.2,.55,.15,1)`;
+    bola.style.transform = `rotate(${-360 * 6}deg)`;
+    roda.style.transform = `rotate(${alvo}deg)`;
+    let ant = Math.floor(((anguloAtual() % 360) + 360) % 360 / 24), t0 = performance.now();
+    while (performance.now() - t0 < dur) { await esperar(40); const k = (performance.now() - t0) / dur; UI.tensao(k > 0.85 ? 2 : k > 0.6 ? 1 : 0); const s = Math.floor(((anguloAtual() % 360) + 360) % 360 / 24); if (s !== ant) { ant = s; Som.tocar('giro', s); } }
+  } else roda.style.transform = `rotate(${alvo}deg)`;
+  UI.tensao(0); rot = alvo; roda.style.transition = 'none'; bola.style.transition = 'none'; bola.style.transform = 'rotate(0deg)';
+  const res = Eco.encerrar(id); girando = false;
+  resultadoEl.textContent = `${i} · ${NOME[cor]}`; resultadoEl.className = 'roleta-saiu ' + cor;
+  ultimos.unshift([i, cor]); ultimos = ultimos.slice(0, 12); historico.replaceChildren(...ultimos.map(([n, c]) => h('span', { class: 'bolinha cor-' + c, role: 'listitem', title: NOME[c] }, n)));
+  status.textContent = venceu ? `Saiu ${i}, ${NOME[cor].toLowerCase()}. Você ganhou ${fmt.moedas(res.lucro)} moedas!` : `Saiu ${i}, ${NOME[cor].toLowerCase()}. Não foi dessa vez.`;
+  if (venceu) { UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), 'ganho', fmt.multT(mult)); } else Som.tocar('perda');
+  atualizar();
+}
+
+function atualizar() {
+  aposta.travar(girando);
+  botoesCor.forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.c === escolha)); b.disabled = girando; });
+  const ap = aposta.valor();
+  btnPrincipal.textContent = girando ? 'Girando…' : `Girar · ${fmt.moedas(ap)} no ${NOME[escolha].toLowerCase()}`; btnPrincipal.disabled = girando;
+}
+aposta.aoMudar(atualizar);
+P.retomar('roleta');
+atualizar();
+
+})();
+</script>
+</body>
+</html>

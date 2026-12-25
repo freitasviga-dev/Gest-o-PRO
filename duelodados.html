@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Duelo de Dados · Parque Sorte Certa</title>
+<meta name="description" content="Dois dados cada: a maior soma leva o pote.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, Eco, UI, Som, fmt, rtpDe, esperar, numeroEl, multC, Mesa } = P;
+if (!P.iniciar({ jogo: 'duelodados' })) return;
+const JOGO = 'duelodados';
+Mesa.abandonadas(JOGO);
+const painel = Mesa.painel({ jogo: JOGO }), bt = Mesa.botoes(modo => jogar(modo));
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha a categoria e o valor e chame um adversário.');
+const mesaBox = h('div', { class: 'duelo-mesa' });
+const chanceEl = h('b', null, '50%'), premioEl = h('b'), poteEl = h('b');
+let ass = null, dados = [];
+
+const { palco } = P.montarJogo(JOGO, {
+  mesa: true,
+  palco: [h('div', { class: 'numeros' }, numeroEl('Sua chance', chanceEl), numeroEl('Prêmio', premioEl), numeroEl('Pote', poteEl)), mesaBox, status],
+  opcoes: [painel.el], botoes: bt.lista.filter(b => !b.hidden), regras: regras()
+});
+
+function regras() {
+  const c = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1], emp = c.reduce((s, x) => s + x * x, 0) / 1296;
+  return `<div class="estrutura-regras"><p>Você e o adversário rolam dois dados cada um. A soma maior leva o pote. Se as somas forem iguais, os dois rolam de novo até alguém ganhar.</p>
+  <h3>A conta</h3><p>Os dois lados fazem exatamente a mesma coisa, então cada um tem <b>50% de chance</b>. Empatar acontece em ${fmt.pct(emp * 100, 2)} das rolagens, e nesse caso a rodada se repete: o empate nunca divide o pote. Cada dado é sorteado com o gerador seguro do navegador, e o resultado é gravado antes de os dados girarem.</p>${Mesa.regras(JOGO)}</div>`;
+}
+const vago = { id: 'v', nome: 'Adversário', tipo: 'vago', emoji: '❔', cor: '#8890C8' };
+function montar(lista) {
+  ass = Mesa.assentos(lista); dados = lista.map(() => [Mesa.dado(1), Mesa.dado(1)]);
+  lista.forEach((s, i) => { ass.corpo(i).append(h('div', { class: 'duelo-dados' }, ...dados[i]), h('b', { class: 'num duelo-soma' }, '—')); });
+  mesaBox.replaceChildren(ass.el);
+}
+const somaEl = i => ass.corpo(i).querySelector('.duelo-soma');
+function atualizar() {
+  const tx = Mesa.taxa(JOGO, 'robo'), mult = MAT.mesaMult(2, tx);
+  premioEl.textContent = multC(mult); poteEl.textContent = fmt.moedas(painel.valor() * 200);
+}
+painel.aoMudar = atualizar; atualizar(); montar([Mesa.eu(), vago]);
+
+function calcular(ctx) {
+  const d = MAT.dueloDados(ctx.rng), rod = d.rodadas.map(x => ctx.exibir([x.a, x.b]));
+  return { venc: ctx.exibirIdx([d.vencedor]), rod, info: { rodadas: d.rodadas.length, somas: rod.map(([a, b]) => [a[0] + a[1], b[0] + b[1]]) } };
+}
+async function animar(ctx, r) {
+  montar(ctx.assentos); const rapido = P.reduzMovimento(), ele = ctx.assentos[1].nome;
+  Som.tocar('clique'); await esperar(300);
+  for (let i = 0; i < r.rod.length; i++) {
+    const [eu, el] = r.rod[i], se = eu[0] + eu[1], sl = el[0] + el[1], ultimo = i === r.rod.length - 1;
+    status.textContent = i ? 'Empate! Rolando de novo…' : 'Você rola primeiro…';
+    somaEl(0).textContent = somaEl(1).textContent = '…'; ass.info(0, 'rolando…'); ass.info(1, 'esperando');
+    dados[0][0].para(eu[0], 3, 900); dados[0][1].para(eu[1], 4, 1000);
+    if (!rapido) { for (let k = 0; k < 6; k++) { Som.tocar('giro', k); await esperar(150); } await esperar(180); } else await esperar(40);
+    Som.clack(8); somaEl(0).textContent = String(se); ass.info(0, 'soma ' + se); Som.vibrar(12);
+    status.textContent = `${ele} rola…`; ass.info(1, 'rolando…'); UI.tensao(se >= 8 ? 2 : 1);
+    dados[1][0].para(el[0], 4, 1400); dados[1][1].para(el[1], 5, 1600);
+    if (!rapido) { Som.tambor(1.5, true); await esperar(1650); } else await esperar(40);
+    Som.clack(6); somaEl(1).textContent = String(sl); ass.info(1, 'soma ' + sl); UI.tensao(0); await esperar(350);
+    if (!ultimo) { status.textContent = `Empate em ${se}! Rola de novo.`; Som.tocar('queda'); UI.tremer(palco, 1); await esperar(900); }
+  }
+  ass.vence(r.venc); status.textContent = r.venc.indexOf(0) >= 0 ? 'Sua soma foi maior!' : `${ele} fez a soma maior.`; await esperar(450);
+}
+function jogar(modo) { return Mesa.rodar({ jogo: JOGO, painel, botoes: bt, modo, palco, status, calcular, animar }); }
+
+Mesa.aoAbrir(painel, bt, jogar);
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Joquempô · Parque Sorte Certa</title>
+<meta name="description" content="Pedra, papel e tesoura contra o robô.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'joquempo' })) return;
+const RTP = rtpDe('joquempo'), PAG = MAT.joquempoPag(RTP), MAOS = [{ n: 'Pedra', e: '✊' }, { n: 'Papel', e: '✋' }, { n: 'Tesoura', e: '✌️' }];
+let jogando = false, placar = { v: 0, e: 0, d: 0 };
+const vence = (a, b) => (a - b + 3) % 3 === 1;
+
+const maoRobo = h('div', { class: 'jqp-mao robo', 'aria-hidden': 'true' }, '🤖');
+const maoVoce = h('div', { class: 'jqp-mao voce', 'aria-hidden': 'true' }, '🙂');
+const contagem = h('div', { class: 'jqp-contagem', 'aria-live': 'polite' }, 'Escolha uma jogada');
+const arena = h('div', { class: 'jqp-arena' }, h('div', { class: 'jqp-lado' }, h('small', null, 'Robô'), maoRobo), contagem, h('div', { class: 'jqp-lado' }, h('small', null, 'Você'), maoVoce));
+const placarEl = h('b'), vitEl = h('b'), empEl = h('b');
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Pedra ganha da tesoura, tesoura ganha do papel, papel ganha da pedra.');
+const botoes = MAOS.map((m, i) => h('button', { type: 'button', class: 'jqp-opcao', 'aria-label': `Jogar ${m.n}`, onclick: () => jogar(i) }, h('span', { 'aria-hidden': 'true' }, m.e), h('b', null, m.n)));
+const { palco, aposta } = P.montarJogo('joquempo', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Vitória paga', vitEl), numeroEl('Empate paga', empEl), numeroEl('Sua série', placarEl)), arena, h('div', { class: 'jqp-opcoes', role: 'group', 'aria-label': 'Sua jogada' }, botoes), status],
+  opcoes: [h('p', { class: 'dica' }, 'Toque numa jogada para apostar e jogar.')], botoes: [], regras: regras()
+});
+function regras() {
+  return `<div class="estrutura-regras"><p>Você joga pedra, papel ou tesoura contra o robô. Os dois mostram a jogada ao mesmo tempo.</p>
+  ${P.tabelaRegras(['Resultado', 'Prêmio'], [['Você vence', multC(PAG.vitoria)], ['Empate', PAG.empate === 1 ? 'a aposta volta (1×)' : multC(PAG.empate)], ['Você perde', '0×']])}
+  <h3>A conta</h3><p>Cada jogada do robô tem a mesma chance (um terço). Por isso, qualquer jogada sua tem 1/3 de vencer, 1/3 de empatar e 1/3 de perder, e o retorno médio é ${fmt.pctT(RTP * 100)}. Escolher "melhor" não muda isso.</p>
+  <h3>Sorteio</h3><p>A jogada do robô é sorteada com o gerador seguro do navegador quando você toca, e já está definida antes da contagem. O robô não vê a sua escolha nem o seu histórico.</p></div>`;
+}
+
+async function jogar(i) {
+  if (jogando) return;
+  const ap = aposta.valor(), r = SORT.joquempo(), venceu = vence(i, r), empate = i === r;
+  const mult = venceu ? PAG.vitoria : empate ? PAG.empate : 0, pg = pagar(ap, mult);
+  const id = Eco.apostar('joquempo', ap, { jogada: i });
+  if (!id) return;
+  Eco.decidir(id, pg, { jogada: i, robo: r, mult });
+  jogando = true; atualizar(); $$('.jqp-opcao', palco).forEach((b, k) => b.classList.toggle('escolhida', k === i));
+  maoVoce.textContent = '✊'; maoRobo.textContent = '✊'; maoVoce.className = 'jqp-mao voce'; maoRobo.className = 'jqp-mao robo';
+  const reduz = P.reduzMovimento();
+  for (const [k, t] of [['Pedra…', 1], ['Papel…', 2], ['Tesoura!', 3]]) { contagem.textContent = t < 3 ? k : k; if (!reduz) { maoVoce.classList.remove('bate'); maoRobo.classList.remove('bate'); void maoVoce.offsetWidth; maoVoce.classList.add('bate'); maoRobo.classList.add('bate'); } Som.clack(t * 5); await esperar(430); }
+  maoVoce.textContent = MAOS[i].e; maoRobo.textContent = MAOS[r].e; maoVoce.classList.add('mostra'); maoRobo.classList.add('mostra'); Som.tocar('pop');
+  await esperar(250);
+  const res = Eco.encerrar(id); jogando = false;
+  contagem.textContent = venceu ? 'Você venceu!' : empate ? 'Empate!' : 'O robô venceu';
+  (venceu ? maoVoce : empate ? null : maoRobo)?.classList.add('vencedora');
+  if (venceu) placar.v++; else if (empate) placar.e++; else placar.d++;
+  placarEl.textContent = `${placar.v}V ${placar.e}E ${placar.d}D`;
+  status.textContent = venceu ? `${MAOS[i].n} ganha de ${MAOS[r].n.toLowerCase()}. Você ganhou ${fmt.moedas(res.lucro)} moedas.` : empate ? `Os dois jogaram ${MAOS[i].n.toLowerCase()}. ${PAG.empate === 1 ? 'A aposta voltou.' : 'Voltou parte da aposta.'}` : `${MAOS[r].n} ganha de ${MAOS[i].n.toLowerCase()}. Aposta perdida.`;
+  UI.celebrar(res, palco); atualizar();
+}
+function atualizar() {
+  vitEl.textContent = multC(PAG.vitoria); empEl.textContent = PAG.empate === 1 ? '1×' : multC(PAG.empate); if (!placarEl.textContent) placarEl.textContent = '—';
+  aposta.travar(jogando); botoes.forEach((b, i) => { b.disabled = jogando; b.setAttribute('aria-label', `Jogar ${MAOS[i].n} e apostar ${fmt.moedas(aposta.valor())}`); });
+}
+aposta.aoMudar(atualizar);
+P.retomar('joquempo');
+atualizar();
+
+})();
+</script>
+</body>
+</html>

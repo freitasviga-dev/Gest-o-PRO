@@ -1,62 +1,112 @@
-// =====================================================================
-//  sw.js — "service worker" do app. Faz duas coisas:
-//   1) deixa o navegador oferecer "Instalar app";
-//   2) recebe o lembrete diário (push do Firebase) e mostra a notificação.
-//  Ele NÃO guarda arquivos do site em cache: quando você sobe uma versão
-//  nova no GitHub, o app já abre a nova (nada fica "preso" na versão velha).
-//
-//  ATENÇÃO: este arquivo roda fora do site e não consegue importar o
-//  firebase-config.js. Os valores abaixo precisam ser IGUAIS aos de lá
-//  (são públicos — não tem problema ficarem à mostra).
-// =====================================================================
+/* Parque Sorte Certa · funcionamento offline.
+   - Guarda todos os arquivos do parque quando o site é aberto pela primeira vez.
+   - Com internet, busca sempre a versão mais nova (assim as mudanças do ajustes.js chegam logo).
+   - Sem internet, usa a cópia guardada.
+   Se você acrescentar ou trocar arquivos do parque, a VERSAO abaixo muda sozinha quando você sobe o pacote novo. */
+const VERSAO = '2.0.0-0a2d218592';
+const CACHE = 'parque-' + VERSAO;
+const ARQUIVOS = [
+  "./",
+  "./ajustes.js",
+  "./alvo.html",
+  "./balao.html",
+  "./banqueiro.html",
+  "./bingao.html",
+  "./bingo.html",
+  "./cabo.html",
+  "./caracara.html",
+  "./corrida.html",
+  "./diamantes.html",
+  "./dice.html",
+  "./duelodados.html",
+  "./entrar.html",
+  "./foguete.html",
+  "./fonte-bitter-700.woff",
+  "./fonte-bitter-900.woff",
+  "./fonte-fira-400.woff",
+  "./fonte-fira-500.woff",
+  "./fonte-fira-700.woff",
+  "./fruteira.html",
+  "./goal.html",
+  "./hilo.html",
+  "./hotline.html",
+  "./icone-192.png",
+  "./icone-512.png",
+  "./icone-apple.png",
+  "./icone-maskable-512.png",
+  "./index.html",
+  "./joquempo.html",
+  "./manifest.webmanifest",
+  "./memoria.html",
+  "./mines.html",
+  "./mira.html",
+  "./moeda.html",
+  "./oeste.html",
+  "./painel.html",
+  "./parque.css",
+  "./parque.js",
+  "./perfil.html",
+  "./placar.html",
+  "./plinko.html",
+  "./ponto.html",
+  "./portas.html",
+  "./premios.html",
+  "./raspadinha.html",
+  "./reflexo.html",
+  "./regras.html",
+  "./roda.html",
+  "./roleta.html",
+  "./salas.html",
+  "./sequencia.html",
+  "./tabuleiro.html",
+  "./torre.html",
+  "./vfoguete.html",
+  "./vinte.html",
+  "./vroleta.html"
+];
 
-importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
-
-firebase.initializeApp({
-  apiKey: "AIzaSyDhPpOqhYfB0D3RkBbSSf9KvPG7KuqiaxA",
-  authDomain: "gestaopro-dd3fb.firebaseapp.com",
-  projectId: "gestaopro-dd3fb",
-  storageBucket: "gestaopro-dd3fb.firebasestorage.app",
-  messagingSenderId: "682964302876",
-  appId: "1:682964302876:web:5f6b752521021a8e37f3d9",
+self.addEventListener('install', ev => {
+  ev.waitUntil(caches.open(CACHE).then(c => Promise.all(ARQUIVOS.map(u =>
+    fetch(new Request(u, { cache: 'reload' })).then(r => { if (r.ok) return c.put(u, r); }).catch(() => {})
+  ))).then(() => self.skipWaiting()));
 });
 
-const messaging = firebase.messaging();
+self.addEventListener('activate', ev => {
+  ev.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.indexOf('parque-') === 0 && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
 
-self.addEventListener("install", () => self.skipWaiting());
-// (vazio de propósito) alguns navegadores só oferecem "Instalar app" se o service worker tiver este "ouvinte";
-// sem chamar respondWith, tudo continua indo direto para a internet — nada é guardado em cache.
-self.addEventListener("fetch", () => {});
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+const IMUTAVEIS = /\.(woff2?|png|webmanifest)$/i;
 
-// O lembrete chega como "mensagem de dados" (título, texto e destino dentro de `data`),
-// assim só este código mostra a notificação — e ela nunca aparece duplicada.
-messaging.onBackgroundMessage((payload) => {
-  if (payload.notification) return; // mensagem pronta do Firebase: o próprio Firebase já mostrou
-  const data = payload.data || {};
-  const title = data.title || "Gestão PRO";
-  self.registration.showNotification(title, {
-    body: data.body || "Você tem uma novidade no app.",
-    icon: "icons/icon-192.png",
-    badge: "icons/icon-192.png",
-    tag: data.tag || "gf-lembrete",
-    renotify: false,
-    data: { url: data.url || "dashboard.html" },
+function daRede(req, limite) {
+  return new Promise((ok, falha) => {
+    const t = setTimeout(() => falha(new Error('lento')), limite);
+    /* "no-cache" confere com o servidor antes de usar a cópia do navegador: uma mudança no ajustes.js chega na hora */
+    let pedido = req; try { if (req.mode !== 'navigate') pedido = new Request(req, { cache: 'no-cache' }); } catch (e) { pedido = req; }
+    fetch(pedido).then(r => { clearTimeout(t); ok(r); }, e => { clearTimeout(t); falha(e); });
   });
-});
+}
 
-// Toque na notificação: abre o app (ou volta para ele, se já estiver aberto).
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const target = new URL(event.notification.data?.url || "dashboard.html", self.registration.scope).href;
-  event.waitUntil((async () => {
-    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const mine = all.find((c) => c.url.startsWith(self.registration.scope));
-    if (mine) {
-      try { await mine.navigate(target); } catch { /* sem problema: só foca a janela */ }
-      return mine.focus();
+self.addEventListener('fetch', ev => {
+  const req = ev.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  ev.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const guardada = () => cache.match(req, { ignoreSearch: true });
+    if (IMUTAVEIS.test(url.pathname)) {
+      const c = await guardada(); if (c) return c;
+      try { const r = await fetch(req); if (r.ok) cache.put(req, r.clone()); return r; } catch (e) { return Response.error(); }
     }
-    return self.clients.openWindow(target);
+    /* páginas, scripts e estilos: rede primeiro (3 s), cópia guardada se não der */
+    try {
+      const r = await daRede(req, req.mode === 'navigate' ? 3500 : 6000);
+      if (r && r.ok) { cache.put(url.pathname.split('/').pop() ? req : new Request(url.origin + url.pathname + 'index.html'), r.clone()); }
+      return r;
+    } catch (e) {
+      const c = await guardada(); if (c) return c;
+      if (req.mode === 'navigate') { const i = await cache.match('index.html'); if (i) return i; }
+      return Response.error();
+    }
   })());
 });

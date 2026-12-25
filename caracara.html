@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cara a Cara · Parque Sorte Certa</title>
+<meta name="description" content="A carta mais alta da mesa leva o pote.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, Eco, UI, Som, fmt, rtpDe, esperar, numeroEl, multC, Mesa } = P;
+if (!P.iniciar({ jogo: 'caracara' })) return;
+const JOGO = 'caracara', NOME_R = { 11: 'Valete', 12: 'Dama', 13: 'Rei', 14: 'Ás' }, NAIPE = ['paus', 'ouros', 'copas', 'espadas'];
+Mesa.abandonadas(JOGO);
+const painel = Mesa.painel({ jogo: JOGO }), bt = Mesa.botoes(modo => jogar(modo));
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Cada um recebe uma carta. A mais alta leva o pote.');
+const mesaBox = h('div', { class: 'duelo-mesa' });
+const chanceEl = h('b'), premioEl = h('b'), poteEl = h('b');
+let ass = null, cartas = [], nMontado = 0;
+
+const { palco } = P.montarJogo(JOGO, {
+  mesa: true,
+  palco: [h('div', { class: 'numeros' }, numeroEl('Sua chance', chanceEl), numeroEl('Prêmio', premioEl), numeroEl('Pote', poteEl)), mesaBox, status],
+  opcoes: [painel.el], botoes: bt.lista.filter(b => !b.hidden), regras: regras()
+});
+
+function regras() {
+  return `<div class="estrutura-regras"><p>Cada jogador recebe uma carta virada para baixo. Primeiro você vira a sua, depois os outros viram as deles. A carta mais alta ganha o pote: do 2 ao Ás. Se duas cartas tiverem o mesmo valor, decide o naipe, do mais fraco para o mais forte: paus, ouros, copas e espadas. Só duas cartas idênticas dividem o pote.</p>
+  <h3>A conta</h3><p>Cada carta é sorteada de forma independente com o gerador seguro do navegador (52 cartas possíveis, todas com a mesma chance). Como todos os lugares da mesa são iguais, a sua chance é de <b>1 em N</b>, sendo N o número de jogadores da mesa que você escolher (tabela abaixo). O resultado é gravado antes de a primeira carta virar.</p>${Mesa.regras(JOGO)}</div>`;
+}
+const vago = i => ({ id: 'v' + i, nome: 'Adversário', tipo: 'vago', emoji: '❔', cor: '#8890C8' });
+function montar(lista) {
+  nMontado = lista.length; ass = Mesa.assentos(lista); cartas = lista.map(() => Mesa.carta(2, 0, true));
+  lista.forEach((s, i) => ass.corpo(i).append(h('div', { class: 'cara-carta' }, cartas[i])));
+  mesaBox.replaceChildren(ass.el);
+}
+function atualizar() {
+  const n = painel.n(), mult = MAT.mesaMult(n, Mesa.taxa(JOGO, 'robo'));
+  chanceEl.textContent = '1 em ' + n; premioEl.textContent = multC(mult); poteEl.textContent = fmt.moedas(painel.valor() * 100 * n);
+  if (n !== nMontado) montar([Mesa.eu()].concat(Array.from({ length: n - 1 }, (_, i) => vago(i))));
+}
+painel.aoMudar = atualizar; atualizar();
+
+function calcular(ctx) {
+  const c = MAT.caraCara(ctx.rng, ctx.n);
+  return { venc: ctx.exibirIdx(c.vencedores), cartas: ctx.exibir(c.cartas), info: { cartas: c.cartas.map(x => x.r + ':' + x.n) } };
+}
+const forca = c => c.r * 4 + c.n, nome = c => (NOME_R[c.r] || c.r) + ' de ' + NAIPE[c.n];
+async function animar(ctx, r) {
+  montar(ctx.assentos); const rapido = P.reduzMovimento(); Som.tocar('clique');
+  status.textContent = 'Cartas na mesa…'; await esperar(450);
+  /* você primeiro; depois cada um dos outros, com suspense */
+  let melhor = -1;
+  for (let i = 0; i < ctx.n; i++) {
+    const c = r.cartas[i], eu = i === 0;
+    status.textContent = eu ? 'Vire a sua carta…' : `${ctx.assentos[i].nome} vai virar a carta…`; ass.info(i, 'vai virar…'); UI.tensao(eu ? 1 : 2);
+    if (!rapido) { Som.tambor(eu ? 0.6 : 1.1, true); await esperar(eu ? 650 : 1150); } else await esperar(40);
+    cartas[i].mostrar(c.r, c.n); cartas[i].classList.add('virada'); void cartas[i].offsetWidth; cartas[i].classList.remove('virada');
+    Som.tocar('pop'); Som.vibrar(10); ass.info(i, nome(c)); UI.tensao(0);
+    const lider = forca(c) > melhor; melhor = Math.max(melhor, forca(c));
+    if (!eu) { if (lider) { Som.tocar('queda'); UI.tremer(palco, 1); } else Som.tocar('gema', i); }
+    else status.textContent = `Sua carta: ${nome(c)}.`;
+    await esperar(rapido ? 40 : eu ? 700 : 600);
+  }
+  ass.vence(r.venc); const euV = r.venc.indexOf(0) >= 0;
+  status.textContent = euV ? (r.venc.length > 1 ? 'Cartas idênticas: o pote é dividido!' : 'Sua carta foi a mais alta!') : `${r.venc.map(i => ctx.assentos[i].nome).join(' e ')} ${r.venc.length > 1 ? 'tiveram' : 'teve'} a carta mais alta.`;
+  await esperar(450);
+}
+function jogar(modo) { return Mesa.rodar({ jogo: JOGO, painel, botoes: bt, modo, palco, status, calcular, animar }); }
+
+Mesa.aoAbrir(painel, bt, jogar);
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Balão · Parque Sorte Certa</title>
+<meta name="description" content="Encha o balão e pare antes de ele estourar.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, clamp, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'balao' })) return;
+const RTP = rtpDe('balao'), NIV = MAT.BALAO_NIVEIS, ORDEM = ['curto', 'normal', 'longo'];
+let nivel = 'normal', rodada = null, ocupado = false;
+
+const bombasEl = h('b'), multEl = h('b'), retEl = h('b');
+const balaoSvg = `<svg viewBox="0 0 120 150" aria-hidden="true"><path class="bal-fio" d="M60 112c-3 12 5 16 0 30" fill="none" stroke="#121538" stroke-width="3" stroke-linecap="round"/><path class="bal-no" d="M60 108l-7 9h14z" fill="#C93A86" stroke="#121538" stroke-width="3" stroke-linejoin="round"/><path class="bal-corpo" d="M60 6C36 6 20 26 24 54c4 28 22 54 36 54s32-26 36-54C100 26 84 6 60 6z" stroke="#121538" stroke-width="4" stroke-linejoin="round"/><path d="M42 30c4-8 11-12 17-13" fill="none" stroke="#ffffffcc" stroke-width="5" stroke-linecap="round"/></svg>`;
+const balao = h('div', { class: 'balao', html: balaoSvg });
+const palcoBalao = h('div', { class: 'balao-cena' }, balao, h('i', { class: 'balao-chao' }));
+const riscoEl = h('p', { class: 'balao-risco', 'aria-live': 'polite' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha o tamanho do desafio e comece a bombear.');
+const segNivel = h('div', { class: 'seg seg--roxo', role: 'group', 'aria-label': 'Tamanho do desafio' }, ORDEM.map(k => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === nivel), onclick: () => { if (!rodada || rodada.fim) { nivel = k; Som.tocar('clique'); rodada = null; pintar(0); atualizar(); } } }, NIV[k].nome)));
+const dica = h('p', { class: 'dica' });
+const btnBombear = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: () => bombear(1) });
+const btnMais = h('button', { class: 'btn btn--ceu btn--grande btn--cheio', type: 'button', 'aria-label': 'Bombear cinco vezes', onclick: () => bombear(5) }, '×5');
+const btnRetirar = h('button', { class: 'btn btn--mostarda btn--grande btn--cheio', type: 'button', onclick: () => retirar() });
+const { palco, aposta } = P.montarJogo('balao', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Bombeadas', bombasEl), numeroEl('Multiplicador', multEl), numeroEl('Retirada', retEl)), palcoBalao, riscoEl, status],
+  opcoes: [h('div', null, h('div', { class: 'rotulo-campo' }, 'Desafio'), segNivel), dica], botoes: [btnBombear, btnMais, btnRetirar], regras: regras()
+});
+
+function regras() {
+  const lin = ORDEM.map(k => { const N = NIV[k].N; return [NIV[k].nome, `até ${N}`, multC(MAT.balaoMult(N, 1, RTP)), multC(MAT.balaoMult(N, Math.floor(N / 2), RTP)), multC(MAT.balaoMult(N, N - 1, RTP))]; });
+  return `<div class="estrutura-regras"><p>Cada bombeada deixa o balão maior e o prêmio mais alto. Em algum momento o balão estoura. Se você retirar antes disso, ganha o prêmio do tamanho em que parou. Se ele estourar com você ainda no jogo, a aposta se perde.</p>
+  <p>O balão tem um número sorteado de bombeadas em que ele estoura, de 1 até o máximo do desafio, todos com a mesma chance. O número é sorteado quando você começa e fica guardado até o fim.</p>
+  <h3>A conta</h3><p>Depois de i bombeadas, o prêmio é ${fmt.pctT(RTP * 100)} × máximo ÷ (máximo − i), que é o retorno do jogo dividido pela chance de o balão ainda estar inteiro. Assim o retorno médio é ${fmt.pctT(RTP * 100)}, em qualquer desafio e em qualquer ponto em que você pare.</p>
+  ${P.tabelaRegras(['Desafio', 'Máximo', 'Após 1 bombeada', 'No meio', 'Na última antes do estouro certo'], lin)}
+  <p>A tela sempre mostra a chance de estourar na próxima bombeada. Ela cresce a cada bombeada, porque sobram menos números possíveis.</p></div>`;
+}
+
+const N = () => NIV[nivel].N;
+const multAgora = () => MAT.balaoMult(N(), rodada ? rodada.i : 0, RTP);
+const riscoProx = () => 1 / (N() - (rodada ? rodada.i : 0));
+function pintar(i) {
+  const f = i / N(), esc = 0.42 + Math.pow(f, 0.62) * 0.95, hue = 330 - Math.min(1, riscoProx() * 1.6) * 330;
+  balao.style.setProperty('--esc', esc.toFixed(3)); balao.style.setProperty('--cor', `hsl(${Math.max(0, Math.min(335, hue))} 85% 62%)`); balao.classList.remove('estourou', 'sacode');
+  balao.querySelector('.bal-corpo').style.fill = `hsl(${Math.max(0, Math.min(335, hue))} 85% 62%)`;
+}
+function comecar() {
+  const ap = aposta.valor(), B = SORT.balao(N()), id = Eco.apostar('balao', ap, { nivel, B, i: 0 });
+  if (!id) return false;
+  rodada = { id, ap, B, i: 0, fim: false }; pintar(0); status.textContent = 'Bombeie. Quanto maior, maior o prêmio.'; return true;
+}
+async function bombear(qtd) {
+  if (ocupado) return;
+  if (!rodada || rodada.fim) { if (!comecar()) return; }
+  ocupado = true;
+  for (let k = 0; k < qtd && rodada && !rodada.fim; k++) {
+    const i = rodada.i + 1, estoura = i === rodada.B;
+    if (estoura) Eco.decidir(rodada.id, 0, { nivel, B: rodada.B, i }); else Eco.info(rodada.id, { i });
+    rodada.i = i; pintar(i); atualizar();
+    const p = riscoProx(); UI.tensao(estoura ? 0 : p >= 0.5 ? 3 : p >= 0.3 ? 2 : p >= 0.15 ? 1 : 0);
+    Som.nota(180 + (i / N()) * 560, 0.11, { tipo: 'sawtooth', fim: 240 + (i / N()) * 640, vol: 0.05 }); Som.ruido(0.1, { filtro: 1800, fim: 700, vol: 0.05 });
+    balao.classList.remove('bombeia'); void balao.offsetWidth; balao.classList.add('bombeia'); await esperar(qtd > 1 ? 150 : 200);
+    if (estoura) { await estourar(); ocupado = false; atualizar(); return; }
+  }
+  ocupado = false;
+  status.textContent = `${rodada.i} ${rodada.i === 1 ? 'bombeada' : 'bombeadas'}. Bombeie mais ou retire.`;
+  atualizar();
+}
+async function estourar() {
+  UI.tensao(0); rodada.fim = true; rodada.perdeu = true;
+  balao.classList.add('estourou'); Som.tocar('explosao'); Som.vibrar([100, 40, 160]); UI.tremer(palco, 2); UI.clarao('#FFE1EE', 300);
+  const res = Eco.encerrar(rodada.id);
+  status.textContent = `POP! O balão estourou na bombeada ${rodada.i}. A aposta se perdeu.`; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', `Estourou na ${rodada.i}ª`); UI.celebrar(res, palco);
+}
+function retirar() {
+  if (!rodada || rodada.fim || !rodada.i || ocupado) return;
+  const m = multAgora(), pg = pagar(rodada.ap, m); rodada.fim = true; UI.tensao(0);
+  Eco.decidir(rodada.id, pg, { nivel, B: rodada.B, i: rodada.i }); const res = Eco.encerrar(rodada.id);
+  status.textContent = `Você retirou ${fmt.moedas(pg)} moedas. O balão estouraria na bombeada ${rodada.B}.`;
+  UI.celebrar(res, palco); Som.tocar('pop'); atualizar();
+}
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), i = r ? r.i : 0;
+  bombasEl.textContent = `${i}`;
+  if (r && r.perdeu) { multEl.textContent = '0×'; retEl.textContent = '0'; } else { multEl.textContent = i ? multC(multAgora()) : '1×'; retEl.textContent = i ? fmt.moedas(pagar(r.ap, multAgora())) : '—'; }
+  multEl.parentNode.classList.toggle('ruim', !!(r && r.perdeu)); multEl.parentNode.classList.toggle('bom', !!(r && r.fim && !r.perdeu && i));
+  riscoEl.textContent = ativa ? `Chance de estourar na próxima bombeada: ${fmt.pct(riscoProx() * 100, riscoProx() < 0.1 ? 1 : 0)}` : '';
+  aposta.travar(ativa); $$('button', segNivel).forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === nivel)); b.disabled = ativa; });
+  dica.textContent = `Pode estourar de 1 até ${N()} bombeadas. Prêmio máximo: ${multC(MAT.balaoMult(N(), N() - 1, RTP))}.`;
+  const resta = ativa ? N() - i : 0;
+  btnBombear.textContent = ocupado ? 'Bombeando…' : ativa ? 'Bombear' : `Apostar ${fmt.moedas(aposta.valor())} e bombear`; btnBombear.disabled = ocupado;
+  btnMais.hidden = !ativa || N() < 25; btnMais.disabled = ocupado || resta < 2; btnBombear.parentNode.classList.toggle('sem-x5', btnMais.hidden);
+  btnRetirar.textContent = ativa && i ? `Retirar ${fmt.moedas(pagar(r.ap, multAgora()))}` : 'Retirar'; btnRetirar.disabled = !(ativa && i) || ocupado;
+}
+aposta.aoMudar(atualizar);
+const aberta = P.retomar('balao')[0];
+if (aberta && aberta.info && aberta.info.B && NIV[aberta.info.nivel]) { nivel = aberta.info.nivel; rodada = { id: aberta.id, ap: aberta.ap, B: aberta.info.B, i: aberta.info.i || 0, fim: false }; aposta.definir(aberta.ap); pintar(rodada.i); status.textContent = 'Sua rodada continua de onde parou.'; } else pintar(0);
+atualizar();
+
+})();
+</script>
+</body>
+</html>

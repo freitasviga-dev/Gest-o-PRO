@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reflexo · Parque Sorte Certa</title>
+<meta name="description" content="Treino grátis: toque assim que a luz acender.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Eco, UI, Som, fmt, clamp, concluirTreino, cartaoTreino } = P;
+if (!P.iniciar({ jogo: 'reflexo' })) return;
+const TENT = 5, LIM = P.Prem.TREINO_LIM;
+let estado = 'parado', tent = [], falsas = 0, tLuz = 0, timer = 0;
+
+const texto = h('b', { class: 'reflexo-texto' }, 'Pronto?'), sub = h('span', { class: 'reflexo-sub' }, 'Aperte Começar. Quando a tela ficar verde, toque o mais rápido que puder.');
+const area = h('button', { class: 'reflexo-area', type: 'button', 'aria-live': 'polite' }, texto, sub);
+const tentEl = h('b', null, '0 de ' + TENT), melhorEl = h('b', null, '—'), mediaEl = h('b', null, '—');
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Treino grátis: sem aposta.');
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: comecar }, 'Começar');
+const { palco } = P.montarJogo('reflexo', { treino: true, palco: [h('div', { class: 'numeros' }, P.numeroEl('Tentativa', tentEl), P.numeroEl('Melhor', melhorEl), P.numeroEl('Média', mediaEl)), area, status], botoes: [btn], regras: regras() });
+
+function regras() {
+  return `<div class="estrutura-regras"><p>Cinco tentativas. Em cada uma, a tela fica vermelha por um tempo sorteado e depois verde. Toque assim que ela ficar verde. Tocar antes dela ficar verde repete a tentativa; três toques antes da hora encerram a partida.</p>
+  <h3>Pontos e moedas</h3><p>Seus pontos vêm da média das cinco tentativas: 200 ms ou menos vale 100 pontos, 400 ms vale 50 e 600 ms ou mais vale 0. A cada 5 pontos você ganha 1 moeda, até ${LIM.porRodada} por partida e ${LIM.porDia} por dia somando todos os treinos. Uma partida sem nenhum ponto não conta.</p>
+  <p>Treino grátis: não existe aposta, e o resultado depende só de você. Partidas coladas umas nas outras, ou em excesso no mesmo dia, rendem só um pouco de XP.</p></div>`;
+}
+function ver(cls, t, s) { area.className = 'reflexo-area ' + cls; if (texto.parentNode !== area) area.replaceChildren(texto, sub); texto.textContent = t; sub.textContent = s || ''; }
+function atualizar() {
+  tentEl.textContent = `${Math.min(tent.length + (estado === 'espera' || estado === 'luz' ? 1 : 0), TENT)} de ${TENT}`;
+  melhorEl.textContent = tent.length ? Math.min(...tent) + ' ms' : '—'; mediaEl.textContent = tent.length ? Math.round(tent.reduce((a, b) => a + b, 0) / tent.length) + ' ms' : '—';
+  const jogando = ['espera', 'luz', 'cedo', 'mostra', 'pausa'].includes(estado); btn.disabled = jogando; btn.textContent = jogando ? 'Jogando…' : estado === 'fim' ? 'Jogar de novo' : 'Começar';
+}
+function comecar() { if (estado === 'espera' || estado === 'luz') return; tent = []; falsas = 0; proxima(); }
+function proxima() {
+  clearTimeout(timer); estado = 'espera'; ver('espera', 'Espere…', 'Não toque ainda'); atualizar();
+  timer = setTimeout(() => { estado = 'luz'; tLuz = performance.now(); ver('luz', 'TOQUE!', ''); Som.tocar('gema', 5); atualizar(); }, 1200 + P.rand() * 2800);
+}
+function cedo() {
+  clearTimeout(timer); falsas++; estado = 'cedo'; Som.tocar('perda'); Som.vibrar(60);
+  if (falsas >= 3) { ver('cedo', 'Três toques antes da hora', 'Partida encerrada.'); setTimeout(fim, 1100); } else { ver('cedo', 'Cedo demais!', 'Espere ficar verde. Tente de novo.'); timer = setTimeout(proxima, 1300); }
+  atualizar();
+}
+function tocou() {
+  if (estado === 'espera') return cedo();
+  if (estado === 'pausa') return proxima();
+  if (estado !== 'luz') return;
+  const ms = Math.round(performance.now() - tLuz);
+  if (ms < 100) return cedo();
+  tent.push(ms); Som.tocar('tick', 8); Som.vibrar(15);
+  if (tent.length >= TENT) { estado = 'mostra'; ver('mostra', ms + ' ms', 'Última tentativa'); atualizar(); timer = setTimeout(fim, 1000); }
+  else { estado = 'mostra'; ver('mostra', ms + ' ms', ms < 250 ? 'Rápido!' : ms < 400 ? 'Bom' : 'Dá para mais'); atualizar(); timer = setTimeout(proxima, 1000); }
+}
+function fim() {
+  clearTimeout(timer); estado = 'fim';
+  const media = tent.length ? Math.round(tent.reduce((a, b) => a + b, 0) / tent.length) : 0, pontos = tent.length ? clamp(Math.round((600 - media) / 4), 0, 100) : 0;
+  const r = concluirTreino('reflexo', pontos, { media, tentativas: tent.slice() });
+  area.className = 'reflexo-area fim'; area.replaceChildren(cartaoTreino(r.pontos, tent.length ? `Média de ${media} ms em ${tent.length} ${tent.length === 1 ? 'tentativa' : 'tentativas'}` : 'Nenhuma tentativa válida', r.texto));
+  status.textContent = r.texto; if (r.res && r.res.moedas) UI.flutuar(area, '+' + r.res.moedas, 'ganha'); atualizar();
+}
+area.addEventListener('pointerdown', ev => { ev.preventDefault(); if (estado === 'fim' || estado === 'parado') return; tocou(); });
+area.addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && !ev.repeat) { ev.preventDefault(); if (estado === 'fim' || estado === 'parado') comecar(); else tocou(); } });
+area.addEventListener('click', ev => ev.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden && (estado === 'espera' || estado === 'luz')) { clearTimeout(timer); estado = 'pausa'; ver('espera', 'Partida pausada', 'Toque para continuar esta tentativa.'); atualizar(); } });
+atualizar();
+
+})();
+</script>
+</body>
+</html>

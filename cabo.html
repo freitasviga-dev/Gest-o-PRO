@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cabo de Guerra · Parque Sorte Certa</title>
+<meta name="description" content="Treino grátis: toque rápido e puxe a corda.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, UI, Som, fmt, clamp, esperar, concluirTreino, cartaoTreino, Mesa } = P;
+if (!P.iniciar({ jogo: 'cabo' })) return;
+const LIM = P.Prem.TREINO_LIM, SEG = 10, TICK = 100, K = 0.05, MAX_TOQUES = 2;
+const NIVEIS = [{ k: 'facil', nome: 'Fácil', tps: 4 }, { k: 'normal', nome: 'Normal', tps: 5.5 }, { k: 'dificil', nome: 'Difícil', tps: 7 }];
+let nivel = NIVEIS[1], modo = 1, estado = 'parado', x = 0, toquesMeus = 0, toquesTotal = 0, tickN = 0, iv = 0, equipe = null;
+
+const bandeira = h('div', { class: 'cabo-bandeira', 'aria-hidden': 'true' }, h('i', null, '🚩'));
+const corda = h('div', { class: 'cabo-corda', role: 'img', 'aria-label': 'Corda do cabo de guerra' }, h('i', { class: 'cabo-marca m-eu' }), h('i', { class: 'cabo-marca m-centro' }), h('i', { class: 'cabo-marca m-ele' }), bandeira);
+const timeEu = h('div', { class: 'cabo-time eu' }), timeEle = h('div', { class: 'cabo-time ele' });
+const tempoEl = h('b', null, SEG + ' s'), forcaEl = h('b', null, '0'), ritmoEl = h('b', null, '0/s');
+const botao = h('button', { class: 'cabo-botao', type: 'button', 'aria-label': 'Puxar a corda' }, h('b', null, 'PUXAR'), h('span', null, 'toque rápido'));
+const aviso = h('div', { class: 'cabo-aviso', 'aria-live': 'polite' }, 'Pronto?');
+const cenaEl = h('div', { class: 'cabo-cena' }, h('div', { class: 'cabo-lados' }, timeEu, h('div', { class: 'cabo-vs' }, 'VS'), timeEle), corda, aviso);
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Treino grátis: sem aposta.');
+const segNivel = h('div', { class: 'seg', role: 'group', 'aria-label': 'Dificuldade' }, NIVEIS.map(n => h('button', { type: 'button', 'data-k': n.k, 'aria-pressed': String(n === nivel), onclick: () => { if (livre()) { nivel = n; Som.tocar('clique'); ver(); } } }, n.nome)));
+const segModo = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tamanho da equipe' }, [[1, '1 contra 1'], [2, '2 contra 2']].map(([k, n]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === modo), onclick: () => { if (livre()) { modo = k; Som.tocar('clique'); ver(); montarTimes(); } } }, n)));
+const dicaN = h('p', { class: 'dica' });
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: comecar }, 'Começar');
+const { palco } = P.montarJogo('cabo', {
+  treino: true,
+  palco: [h('div', { class: 'numeros' }, P.numeroEl('Tempo', tempoEl), P.numeroEl('Seus toques', forcaEl), P.numeroEl('Ritmo', ritmoEl)), cenaEl, botao, status],
+  opcoes: [h('div', null, h('div', { class: 'rotulo-campo' }, 'Equipe'), segModo), h('div', null, h('div', { class: 'rotulo-campo' }, 'Quão fortes são os robôs'), segNivel), dicaN], botoes: [btn], regras: regras()
+});
+
+function regras() {
+  return `<div class="estrutura-regras"><p>Duas equipes puxam a mesma corda por ${SEG} segundos. Você puxa tocando no botão <b>PUXAR</b> o mais rápido que puder, e cada toque conta como uma puxada. A bandeira anda para o lado da equipe que puxar mais. Se ela chegar até a ponta do seu lado, você vence na hora; se o tempo acabar, vence o lado em que a bandeira estiver.</p>
+  <p>No 2 contra 2, um robô joga ao seu lado e dois robôs jogam contra vocês. Todos os robôs aparecem com o aviso 🤖.</p>
+  <h3>Os robôs</h3><p>Cada robô puxa num ritmo fixo por dificuldade, com pequena variação sorteada a cada instante: ${NIVEIS.map(n => `${n.nome} ${String(n.tps).replace('.', ',')} toques por segundo`).join(', ')}. Para ninguém ganhar contando com um toque automático, o jogo conta no máximo ${MAX_TOQUES} toques seus a cada décimo de segundo.</p>
+  <h3>Pontos e moedas</h3><p>Quem vence leva de 50 a 100 pontos, conforme a folga na corda; quem perde leva até 30 pontos, conforme chegou perto. A cada 5 pontos você ganha 1 moeda, até ${LIM.porRodada} por partida e ${LIM.porDia} por dia somando todos os treinos. Uma partida sem nenhum ponto não conta.</p>
+  <p>Treino grátis: não existe aposta, e o resultado depende só da sua velocidade. Partidas coladas umas nas outras, ou em excesso no mesmo dia, rendem só um pouco de XP.</p></div>`;
+}
+const livre = () => estado === 'parado' || estado === 'fim';
+function montarTimes() {
+  equipe = Mesa.robos(modo === 1 ? 1 : 3, MAT.R_LOCAL);
+  const eu = Mesa.eu(), meus = modo === 1 ? [eu] : [eu, equipe[0]], deles = modo === 1 ? [equipe[0]] : [equipe[1], equipe[2]];
+  const cart = s => h('div', { class: 'cabo-jog ' + s.tipo }, h('span', { 'aria-hidden': 'true' }, s.emoji), h('b', null, s.nome), s.tipo === 'robo' ? h('small', { class: 'tag-robo' }, 'robô') : null);
+  timeEu.replaceChildren(...meus.map(cart)); timeEle.replaceChildren(...deles.map(cart));
+}
+function ver() {
+  segNivel.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === nivel.k)); b.disabled = !livre(); });
+  segModo.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.k) === modo)); b.disabled = !livre(); });
+  dicaN.textContent = `${nivel.nome}: cada robô puxa cerca de ${String(nivel.tps).replace('.', ',')} vezes por segundo. ${modo === 1 ? 'Você enfrenta um robô.' : 'Você e um robô enfrentam dois robôs.'}`;
+  btn.disabled = !livre(); btn.textContent = !livre() ? 'Puxando…' : estado === 'fim' ? 'Jogar de novo' : 'Começar'; botao.disabled = estado !== 'puxa';
+}
+function posicao() { bandeira.style.left = (50 - x * 46) + '%'; cenaEl.dataset.lado = x > 0.05 ? 'eu' : x < -0.05 ? 'ele' : 'meio'; }
+function comecar() {
+  if (!livre()) return; x = 0; toquesMeus = 0; toquesTotal = 0; tickN = 0; estado = 'conta'; montarTimes(); posicao(); ver(); cenaEl.classList.remove('venceu', 'perdeu'); tempoEl.textContent = SEG + ' s'; forcaEl.textContent = '0'; ritmoEl.textContent = '0/s'; status.textContent = 'Preparar…';
+  let c = 3; aviso.textContent = '3'; Som.tocar('tick', 2);
+  const t = setInterval(() => { c--; if (c > 0) { aviso.textContent = String(c); Som.tocar('tick', 2 + (3 - c)); } else { clearInterval(t); aviso.textContent = 'PUXE!'; Som.tocar('grande'); Som.vibrar(40); estado = 'puxa'; ver(); status.textContent = 'Toque sem parar!'; iniciarCorda(); } }, 800);
+}
+const naTick = { meus: 0 };
+function iniciarCorda() {
+  naTick.meus = 0; const total = SEG * 1000 / TICK;
+  iv = setInterval(() => {
+    tickN++;
+    const meus = Math.min(naTick.meus, MAX_TOQUES); naTick.meus = 0; toquesTotal += meus;
+    const robo = () => Math.floor(nivel.tps * TICK / 1000 * (0.55 + P.rand() * 0.9) + P.rand());
+    const mate = modo === 2 ? robo() : 0, contra = modo === 2 ? robo() + robo() : robo();
+    x = clamp(x + ((meus + mate) - contra) * K, -1, 1); posicao();
+    ritmoEl.textContent = Math.round(toquesTotal / (tickN * TICK / 1000)) + '/s'; forcaEl.textContent = String(toquesTotal); tempoEl.textContent = Math.max(0, Math.ceil(SEG - tickN * TICK / 1000)) + ' s';
+    if (x >= 1 || x <= -1 || tickN >= total) fim();
+  }, TICK);
+}
+function puxar(ev) { ev.preventDefault(); if (estado !== 'puxa') return; naTick.meus++; Som.nota(260 + Math.min(40, naTick.meus * 30), 0.04, { tipo: 'square', vol: 0.03 }); botao.classList.add('toque'); setTimeout(() => botao.classList.remove('toque'), 60); }
+function fim() {
+  clearInterval(iv); estado = 'fim';
+  const venceu = x > 0;
+  const pontos = venceu ? clamp(Math.round(50 + 50 * x), 50, 100) : clamp(Math.round(30 * (1 + x)), 0, 30);
+  cenaEl.classList.add(venceu ? 'venceu' : 'perdeu'); aviso.textContent = venceu ? 'VENCEU!' : x === 0 ? 'EMPATE' : 'PERDEU';
+  Som.tocar(venceu ? 'grande' : 'perda'); UI.tremer(palco, 1);
+  const r = concluirTreino('cabo', pontos, { nivel: nivel.k, modo, folga: Math.round(x * 100) / 100, toques: toquesTotal });
+  status.textContent = `${venceu ? 'Sua equipe venceu' : x === 0 ? 'A corda terminou no meio' : 'A outra equipe venceu'}. ${r.texto}`;
+  if (r.res && r.res.moedas) UI.flutuar(cenaEl, '+' + r.res.moedas, 'ganha');
+  setTimeout(() => { if (estado === 'fim') aviso.replaceChildren(cartaoTreino(r.pontos, venceu ? 'Vitória na corda' : x === 0 ? 'Empate na corda' : 'Derrota na corda', r.texto)); }, 1100);
+  ver();
+}
+botao.addEventListener('pointerdown', puxar); botao.addEventListener('click', ev => ev.preventDefault());
+botao.addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && !ev.repeat) puxar(ev); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && estado === 'puxa') { clearInterval(iv); estado = 'fim'; cenaEl.classList.add('perdeu'); aviso.textContent = 'Pausado'; status.textContent = 'Você saiu da tela e a partida foi cancelada, sem pontos.'; ver(); } });
+montarTimes(); posicao(); ver();
+
+})();
+</script>
+</body>
+</html>

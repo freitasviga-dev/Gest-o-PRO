@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bingão · Parque Sorte Certa</title>
+<meta name="description" content="Todos veem as mesmas bolas: quem fizer linha primeiro leva o pote.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, Eco, UI, Som, fmt, rtpDe, esperar, numeroEl, multC, Mesa } = P;
+if (!P.iniciar({ jogo: 'bingao' })) return;
+const JOGO = 'bingao', LINHAS = MAT.BINGAO_LINHAS;
+Mesa.abandonadas(JOGO);
+const painel = Mesa.painel({ jogo: JOGO }), bt = Mesa.botoes(modo => jogar(modo));
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Cada um tem uma cartela 3×3 com números de 1 a 30. Fecha uma linha primeiro, ganha.');
+const bolaEl = h('div', { class: 'bingao-bola', 'aria-hidden': 'true' }, h('b', { class: 'num' }, '?')), contaEl = h('small', null, 'Nenhuma bola ainda');
+const histEl = h('ol', { class: 'bingao-hist', 'aria-label': 'Bolas sorteadas' });
+const mesaBox = h('div', { class: 'duelo-mesa' });
+const chanceEl = h('b'), premioEl = h('b'), poteEl = h('b');
+let ass = null, celulas = [], nMontado = 0;
+
+const { palco } = P.montarJogo(JOGO, {
+  mesa: true,
+  palco: [h('div', { class: 'numeros' }, numeroEl('Sua chance', chanceEl), numeroEl('Prêmio', premioEl), numeroEl('Pote', poteEl)),
+    h('div', { class: 'bingao-globo' }, bolaEl, h('div', { class: 'bingao-info' }, contaEl, histEl)), mesaBox, status],
+  opcoes: [painel.el], botoes: bt.lista.filter(b => !b.hidden), regras: regras()
+});
+
+function regras() {
+  return `<div class="estrutura-regras"><p>Cada jogador recebe uma cartela com 9 números (3 linhas e 3 colunas) escolhidos entre 1 e 30. As 30 bolas saem em ordem aleatória, uma de cada vez, e todos marcam os mesmos números sorteados. Ganha quem fechar primeiro uma linha, uma coluna ou uma diagonal. Se dois ou mais fecharem na mesma bola, dividem o pote.</p>
+  <h3>A conta</h3><p>As cartelas e a ordem das bolas são embaralhadas com o gerador seguro do navegador. Como todas as cartelas são sorteadas do mesmo jeito, nenhuma tem vantagem: a sua chance de fechar primeiro é de <b>1 em N</b>, sendo N o número de jogadores (tabela abaixo). A cartela mostra quantos números faltam para a sua melhor linha, e é sempre a conta real. O resultado é gravado antes de a primeira bola sair.</p>${Mesa.regras(JOGO)}</div>`;
+}
+const vago = i => ({ id: 'v' + i, nome: 'Adversário', tipo: 'vago', emoji: '❔', cor: '#8890C8' });
+function montar(lista, cartelas) {
+  nMontado = lista.length; ass = Mesa.assentos(lista); celulas = [];
+  lista.forEach((s, i) => {
+    const cel = Array.from({ length: 9 }, (_, k) => h('span', { class: 'bingao-celula' }, cartelas ? String(cartelas[i][k]) : ''));
+    celulas.push(cel); ass.corpo(i).append(h('div', { class: 'bingao-cartela' + (i === 0 ? ' minha' : '') }, ...cel));
+  });
+  mesaBox.replaceChildren(ass.el);
+}
+function atualizar() {
+  const n = painel.n(), mult = MAT.mesaMult(n, Mesa.taxa(JOGO, 'robo'));
+  chanceEl.textContent = '1 em ' + n; premioEl.textContent = multC(mult); poteEl.textContent = fmt.moedas(painel.valor() * 100 * n);
+  if (n !== nMontado) montar([Mesa.eu()].concat(Array.from({ length: n - 1 }, (_, i) => vago(i))));
+}
+painel.aoMudar = atualizar; atualizar();
+
+function calcular(ctx) {
+  const b = MAT.bingao(ctx.rng, ctx.n), linhaDe = {};
+  b.vencedores.forEach((c, k) => { linhaDe[(c - ctx.vaga + ctx.n) % ctx.n] = b.linhas[k]; });
+  return { venc: ctx.exibirIdx(b.vencedores), bolas: b.bolas, cartelas: ctx.exibir(b.cartelas), linhaDe, k: b.k, info: { bolas: b.bolas.slice(0, b.k), cartelas: b.cartelas, k: b.k } };
+}
+const corBola = n => (n <= 10 ? 'v' : n <= 20 ? 'a' : 'g');
+/* quantos números faltam, para a linha mais perto de fechar */
+const falta = (cart, saiu) => Math.min(...LINHAS.map(L => L.filter(i => !saiu.has(cart[i])).length));
+
+async function animar(ctx, r) {
+  montar(ctx.assentos, r.cartelas); histEl.replaceChildren(); bolaEl.className = 'bingao-bola'; bolaEl.firstChild.textContent = '?'; contaEl.textContent = 'Sorteando…';
+  const rapido = P.reduzMovimento(), saiu = new Set(); Som.tocar('clique'); status.textContent = 'As bolas vão começar a sair…';
+  r.cartelas.forEach((c, i) => ass.info(i, 'faltam ' + falta(c, saiu), ''));
+  await esperar(700);
+  for (let b = 0; b < r.k; b++) {
+    const n = r.bolas[b], ultima = b === r.k - 1;
+    /* a bola gira antes de aparecer */
+    bolaEl.className = 'bingao-bola gira'; Som.tocar('giro', b % 12); if (!rapido) await esperar(ultima ? 650 : 280);
+    bolaEl.className = 'bingao-bola ' + corBola(n) + ' sai'; bolaEl.firstChild.textContent = String(n); saiu.add(n);
+    contaEl.textContent = `Bola ${b + 1} de 30`; Som.nota(380 + n * 22, 0.12, { tipo: 'triangle', vol: 0.06 });
+    histEl.prepend(h('li', { class: 'bingao-h ' + corBola(n) }, String(n))); while (histEl.children.length > 9) histEl.lastChild.remove();
+    let perto = 99, marcou = false;
+    r.cartelas.forEach((c, i) => {
+      const k = c.indexOf(n);
+      if (k >= 0) { celulas[i][k].classList.add('marcada'); if (i === 0) marcou = true; }
+      const f = falta(c, saiu); perto = Math.min(perto, f); ass.info(i, f === 0 ? 'BINGO!' : 'faltam ' + f, f === 1 ? 'quase' : '');
+    });
+    if (marcou) { Som.tocar('gema', Math.min(8, b)); Som.vibrar(10); }
+    UI.tensao(perto <= 1 ? 3 : perto === 2 ? 2 : 0);
+    /* o ritmo acompanha a cartela mais perto de fechar (informação real, a mesma que aparece nas cartelas) */
+    await esperar(rapido ? 30 : ultima ? 200 : perto <= 1 ? 1050 : perto === 2 ? 760 : 520);
+  }
+  UI.tensao(0);
+  /* linhas vencedoras */
+  r.venc.forEach(i => (r.linhaDe[i] || []).forEach(k => celulas[i][k].classList.add('linha')));
+  Som.tocar('nivel'); ass.vence(r.venc); UI.tremer(palco, 1);
+  const euV = r.venc.indexOf(0) >= 0;
+  status.textContent = euV ? (r.venc.length > 1 ? 'BINGO! Você fechou junto com outros: o pote é dividido.' : `BINGO! Você fechou na bola ${r.k}.`) : `${r.venc.map(i => ctx.assentos[i].nome).join(' e ')} fechou na bola ${r.k}.`;
+  await esperar(500);
+}
+function jogar(modo) { return Mesa.rodar({ jogo: JOGO, painel, botoes: bt, modo, palco, status, calcular, animar }); }
+
+Mesa.aoAbrir(painel, bt, jogar);
+
+})();
+</script>
+</body>
+</html>

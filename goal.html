@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Goal · Parque Sorte Certa</title>
+<meta name="description" content="Passe pelos defensores até o gol sem tomar cartão vermelho.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, $$ } = P;
+if (!P.iniciar({ jogo: 'goal' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('goal');
+const NIVEIS = { pequeno: { nome: 'Pequeno', l: 3, c: 4 }, medio: { nome: 'Médio', l: 4, c: 7 }, grande: { nome: 'Grande', l: 5, c: 10 } };
+const CARTAO = '<svg class="cartao-v" viewBox="0 0 40 52" aria-hidden="true"><rect x="6" y="4" width="28" height="42" rx="5" fill="#F0432F" stroke="#121538" stroke-width="3.5" transform="rotate(-8 20 26)"/><rect x="11" y="9" width="8" height="30" rx="3" fill="#ffffff55" transform="rotate(-8 20 26)"/></svg>';
+let nivel = 'medio', rodada = null;
+const nv = () => NIVEIS[rodada ? rodada.nivel : nivel];
+const mult = n => MAT.goalMult(nv().l, n, RTP);
+
+const passosEl = h('b'), multEl = h('b'), retEl = h('b');
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+const campo = h('div', { class: 'campo-goal', role: 'group', 'aria-label': 'Campo de jogo' });
+const num = (rot, el) => h('div', { class: 'numero' }, h('small', null, rot), el);
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, h('div', { class: 'numeros' }, num('Dribles', passosEl), num('Multiplicador', multEl), num('Retirada', retEl)), campo, status);
+
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'goal' });
+const segNivel = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tamanho do campo' }, Object.entries(NIVEIS).map(([k, v]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === nivel), onclick: () => { if (!rodada || rodada.fim) { nivel = k; Som.tocar('clique'); montarCampo(); atualizar(); } } }, `${v.nome} ${v.l}×${v.c}`)));
+const dicaNivel = h('p', { class: 'dica' });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+const btnAleatoria = h('button', { class: 'btn btn--papel btn--cheio', type: 'button', onclick: () => aleatoria() }, 'Aleatória');
+controles.append(h('section', { class: 'bilhete', 'aria-label': 'Opções da rodada' }, h('div', null, h('div', { class: 'rotulo-campo' }, 'Campo', h('small', null, 'quanto maior, mais dribles')), segNivel), dicaNivel, h('div', { class: 'acoes-jogo' }, btnPrincipal, btnAleatoria)));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const linhas = Object.values(NIVEIS).map(n => [`${n.nome} (${n.l} linhas, ${n.c} colunas)`, fmt.pct((n.l - 1) / n.l * 100, 1), fmt.mult(MAT.goalMult(n.l, n.c, RTP))]);
+  return `<div class="estrutura-regras"><p>Cada coluna do campo tem um zagueiro escondido em uma das casas. Escolha uma casa da coluna ativa: se for livre, você avança e o multiplicador sobe; se tiver o zagueiro, você leva o cartão vermelho e perde a aposta.</p>
+  <p>Passou por todas as colunas, é gol e o prêmio máximo é pago na hora. Você pode retirar o prêmio depois de qualquer drible.</p>
+  <h3>A conta</h3><p>O multiplicador de cada passo é o retorno do jogo (${fmt.pctT(RTP * 100)}) dividido pela chance de chegar até ali. Assim, em média, o jogo devolve ${fmt.pctT(RTP * 100)} do apostado, com qualquer estratégia.</p>
+  ${P.tabelaRegras(['Campo', 'Chance por coluna', 'Prêmio do gol'], linhas)}
+  <h3>Sorteio</h3><p>As posições dos zagueiros são sorteadas com o gerador seguro do navegador quando a rodada começa e não mudam depois.</p></div>`;
+}
+P.jogoTopo(app, 'goal', { regras: regras() });
+
+function montarCampo() {
+  const n = NIVEIS[rodada ? rodada.nivel : nivel], r = rodada;
+  campo.replaceChildren();
+  campo.style.setProperty('--linhas', n.l);
+  for (let c = 0; c < n.c; c++) {
+    const col = h('div', { class: 'col-goal', 'data-c': c }, h('span', { class: 'col-mult' }, fmt.mult(mult0(n.l, c + 1))));
+    for (let l = 0; l < n.l; l++) col.append(h('button', { class: 'cel-goal', type: 'button', 'data-l': l, 'aria-label': `Coluna ${c + 1}, linha ${l + 1}`, disabled: true, onclick: () => escolher(c, l) }));
+    campo.append(col);
+  }
+  campo.append(h('div', { class: 'rede', 'aria-hidden': 'true' }, h('svg', { viewBox: '0 0 60 100', html: '<rect x="4" y="6" width="52" height="88" rx="4" fill="#ffffff18" stroke="#FFF4DA" stroke-width="4"/><path d="M4 28h52M4 50h52M4 72h52M18 6v88M32 6v88M46 6v88" stroke="#FFF4DA" stroke-width="1.6" opacity=".6"/>' }), h('b', null, 'GOL')));
+  if (r) r.escolhas.forEach((l, c) => marcarPasso(c, l));
+  destacar();
+}
+const mult0 = (l, n) => MAT.goalMult(l, n, RTP);
+function marcarPasso(c, l) { const cel = campo.children[c].children[l + 1]; cel.classList.add('feita'); cel.textContent = '⚽'; cel.setAttribute('aria-label', `Coluna ${c + 1}: você passou`); campo.children[c].classList.add('passou'); }
+function destacar() {
+  const ativa = rodada && !rodada.fim ? rodada.escolhas.length : -1;
+  Array.from(campo.querySelectorAll('.col-goal')).forEach((col, c) => {
+    col.classList.toggle('ativa', c === ativa);
+    Array.from(col.querySelectorAll('.cel-goal')).forEach(b => { b.disabled = c !== ativa; });
+  });
+  const col = campo.children[Math.max(0, ativa)];
+  if (col && ativa >= 0 && campo.scrollWidth > campo.clientWidth) campo.scrollTo({ left: Math.max(0, col.offsetLeft - campo.clientWidth / 2 + col.clientWidth / 2), behavior: P.reduzMovimento() ? 'auto' : 'smooth' });
+}
+
+function comecar() {
+  const n = NIVEIS[nivel], ap = aposta.valor();
+  const bombas = SORT.goal(n.l, n.c);
+  const id = Eco.apostar('goal', ap, { nivel, bombas, escolhas: [] });
+  if (!id) return;
+  rodada = { id, ap, nivel, bombas, escolhas: [], fim: false };
+  montarCampo(); status.textContent = 'Escolha uma casa na coluna iluminada.'; Som.tocar('clique'); atualizar();
+}
+function escolher(c, l) {
+  if (!rodada || rodada.fim || c !== rodada.escolhas.length) return;
+  const n = nv();
+  if (rodada.bombas[c] === l) { rodada.perdeu = true; revelar(c, l); UI.tensao(0); Som.tocar('bomba'); Som.vibrar([90, 40, 140]); palco.classList.add('treme'); setTimeout(() => palco.classList.remove('treme'), 480); UI.tremer(palco, 2); UI.clarao('#FF4D3D', 340); terminar(0, true); return; }
+  rodada.escolhas.push(l); marcarPasso(c, l); Eco.info(rodada.id, { escolhas: rodada.escolhas.slice() });
+  Som.tocar('gema', rodada.escolhas.length); Som.vibrar(14);
+  if (rodada.escolhas.length === n.c) { retirar(true); return; }
+  /* a chance de cartão em cada coluna é sempre 1 em l; a tensão acompanha o quanto já está em jogo, não uma chance maior */
+  const f = rodada.escolhas.length / n.c; UI.tensao(f >= 0.85 ? 3 : f >= 0.65 ? 2 : f >= 0.4 ? 1 : 0);
+  const cel = campo.children[c] && campo.children[c].children[l + 1]; if (cel) UI.flutuar(cel, fmt.mult(mult(rodada.escolhas.length)), 'ganha');
+  status.textContent = `Passou! A próxima coluna paga ${fmt.mult(mult(rodada.escolhas.length + 1))}. Chance de cartão nela: ${fmt.pct(100 / n.l, 0)}.`;
+  destacar(); atualizar();
+}
+function aleatoria() { if (!rodada || rodada.fim) return; const c = rodada.escolhas.length; escolher(c, P.randInt(nv().l)); }
+function cancelar() { Eco.cancelar(rodada.id); rodada = null; montarCampo(); status.textContent = 'Aposta devolvida.'; atualizar(); }
+function retirar(gol) {
+  if (!rodada || rodada.fim || !rodada.escolhas.length) return;
+  const g = rodada.escolhas.length, m = mult(g); terminar(pagar(rodada.ap, m), false, m, gol);
+}
+function revelar(pegouCol, pegouLinha) {
+  Array.from(campo.querySelectorAll('.col-goal')).forEach((col, i) => {
+    const cel = col.children[rodada.bombas[i] + 1];
+    if (!cel.classList.contains('feita')) { cel.classList.add('zaga'); cel.innerHTML = CARTAO; cel.setAttribute('aria-label', `Coluna ${i + 1}: zagueiro`); }
+  });
+  if (pegouCol != null) campo.children[pegouCol].children[pegouLinha + 1].classList.add('pegou');
+}
+function terminar(pg, perdeu, m, gol) {
+  UI.tensao(0); rodada.fim = true; const g = rodada.escolhas.length;
+  Eco.decidir(rodada.id, pg, { passos: g });
+  const res = Eco.encerrar(rodada.id);
+  if (!perdeu) revelar(null);
+  destacar();
+  if (perdeu) { status.textContent = 'Cartão vermelho! A aposta desta rodada foi perdida.'; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', 'Cartão vermelho'); }
+  else { status.textContent = gol ? `GOL! Você passou por todo o campo e levou ${fmt.moedas(pg)} moedas.` : `Você retirou ${fmt.moedas(pg)} moedas.`; UI.carimbo(palco, (gol ? 'GOL! +' : '+') + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', `${fmt.mult(m)} · ${g} ${g === 1 ? 'drible' : 'dribles'}`); }
+  UI.celebrar(res, palco); atualizar();
+}
+function acaoPrincipal() {
+  if (!rodada || rodada.fim) { comecar(); return; }
+  if (!rodada.escolhas.length) cancelar(); else retirar(false);
+}
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), g = r ? r.escolhas.length : 0, n = nv();
+  passosEl.textContent = `${g} de ${n.c}`;
+  if (r && r.perdeu) { multEl.textContent = '0×'; retEl.textContent = '0'; } else { multEl.textContent = g ? fmt.mult(mult(g)) : '1×'; retEl.textContent = g ? fmt.moedas(pagar(r.ap, mult(g))) : '—'; }
+  multEl.parentNode.classList.toggle('ruim', !!(r && r.perdeu)); multEl.parentNode.classList.toggle('bom', !!(r && r.fim && !r.perdeu && g));
+  aposta.travar(ativa);
+  $$('button', segNivel).forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === (r ? r.nivel : nivel))); b.disabled = ativa; });
+  dicaNivel.textContent = `Chance de passar cada coluna: ${fmt.pct((n.l - 1) / n.l * 100, 1)}. Gol paga ${fmt.mult(mult0(n.l, n.c))}.`;
+  let rot, cls = 'verde';
+  if (!ativa) rot = `Apostar ${fmt.moedas(aposta.valor())}`; else if (!g) { rot = 'Cancelar e devolver a aposta'; cls = 'papel'; } else { rot = `Retirar ${fmt.moedas(pagar(r.ap, mult(g)))}`; cls = 'mostarda'; }
+  btnPrincipal.textContent = rot; btnPrincipal.className = `btn btn--${cls} btn--grande btn--cheio`; btnAleatoria.hidden = !ativa;
+}
+aposta.aoMudar(atualizar);
+
+const aberta = P.retomar('goal')[0];
+if (aberta) {
+  rodada = { id: aberta.id, ap: aberta.ap, nivel: aberta.info.nivel, bombas: aberta.info.bombas, escolhas: (aberta.info.escolhas || []).slice(), fim: false };
+  nivel = rodada.nivel; aposta.definir(aberta.ap); status.textContent = 'Sua rodada continua de onde parou. Escolha uma casa ou retire.';
+} else status.textContent = 'Escolha a aposta e o tamanho do campo.';
+montarCampo(); atualizar();
+
+})();
+</script>
+</body>
+</html>

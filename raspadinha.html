@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Raspadinha · Parque Sorte Certa</title>
+<meta name="description" content="Raspe com o dedo e ache três símbolos iguais.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, esperar, $$ } = P;
+if (!P.iniciar({ jogo: 'raspadinha' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('raspadinha');
+const SIMB = MAT.raspaSimbolos, POR_ID = Object.fromEntries(SIMB.map(s => [s.id, s])), TAB = MAT.raspaTabela(RTP);
+let carta = null, raspou = 0, desenhando = false, revelada = false;
+
+/* ----- cartela ----- */
+const celulas = Array.from({ length: 9 }, (_, i) => h('div', { class: 'raspa-cel', 'data-i': i }));
+const grade = h('div', { class: 'raspa-grade' }, celulas);
+const cv = h('canvas', { class: 'raspa-folha', 'aria-hidden': 'true' });
+const area = h('div', { class: 'raspa-area' }, grade, cv);
+const faixa = h('div', { class: 'raspa-faixa' }, h('b', null, 'Raspadinha da Sorte'), h('span', null, 'Ache 3 símbolos iguais'));
+const cartela = h('div', { class: 'raspa-bilhete' }, faixa, area);
+const legenda = h('div', { class: 'raspa-legenda', 'aria-label': 'Prêmios por símbolo' }, SIMB.map(s => h('span', { class: 'raspa-leg' }, h('i', null, s.emoji), h('b', null, fmt.multT(s.mult)))));
+const status = h('p', { class: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }, 'Escolha a aposta e abra uma cartela.');
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, cartela, legenda, status);
+
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'raspadinha' });
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+controles.append(h('p', { class: 'dica' }, `Chance de prêmio em cada cartela: ${fmt.pct(TAB.pGanhar * 100, 1)}. Raspe com o dedo ou o mouse, ou toque em Revelar tudo.`), h('div', { class: 'acoes-jogo' }, btnPrincipal));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const lin = TAB.itens.map(s => [`${s.emoji} ${s.nome}`, fmt.multT(s.mult), fmt.pct(s.p * 100, s.p < 0.0005 ? 3 : 2)]);
+  return `<div class="estrutura-regras"><p>Cada cartela tem 9 casas cobertas. Raspe e, se aparecerem 3 símbolos iguais, você ganha o prêmio daquele símbolo. Cartelas sem trinca não pagam.</p>
+  ${P.tabelaRegras(['Símbolo', 'Prêmio', 'Chance por cartela'], lin)}
+  <p>Chance de ganhar algum prêmio: ${fmt.pct(TAB.pGanhar * 100, 2)}. Retorno médio: ${fmt.pctT(MAT.raspaRtp(TAB) * 100)}, calculado pela tabela acima.</p>
+  <h3>Sorteio</h3><p>A cartela é sorteada com o gerador seguro do navegador no momento em que você a abre, antes de raspar. Raspar só mostra o que já foi sorteado, e você pode fechar a página e continuar depois.</p></div>`;
+}
+P.jogoTopo(app, 'raspadinha', { regras: regras() });
+
+/* ----- folha de raspar ----- */
+let W = 0, Hh = 0, dpr = 1;
+function folha() {
+  W = area.clientWidth; Hh = area.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, Hh);
+  const g = c.createLinearGradient(0, 0, W, Hh); g.addColorStop(0, '#DADDE8'); g.addColorStop(0.45, '#A9AEC4'); g.addColorStop(0.7, '#E6E8F2'); g.addColorStop(1, '#9298B2');
+  c.fillStyle = g; c.fillRect(0, 0, W, Hh);
+  c.strokeStyle = '#ffffff55'; c.lineWidth = 6; for (let x = -Hh; x < W; x += 22) { c.beginPath(); c.moveTo(x, Hh); c.lineTo(x + Hh, 0); c.stroke(); }
+  for (let i = 0; i < 380; i++) { c.fillStyle = Math.random() < 0.5 ? '#ffffff55' : '#00000014'; c.fillRect(Math.random() * W, Math.random() * Hh, 2, 2); }
+  c.font = `900 ${Math.round(W / 9)}px Bitter, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#6E7494'; c.fillText('Raspe aqui', W / 2 + 2, Hh / 2 + 3); c.fillStyle = '#F4F5FB'; c.fillText('Raspe aqui', W / 2, Hh / 2);
+  c.lineWidth = 3; c.strokeStyle = '#7C82A2'; c.setLineDash([8, 7]); c.strokeRect(8, 8, W - 16, Hh - 16); c.setLineDash([]);
+}
+function percentual() {
+  const c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height).data, passo = 10 * dpr; let total = 0, limpos = 0;
+  for (let y = 0; y < cv.height; y += passo) for (let x = 0; x < cv.width; x += passo) { total++; if (d[(Math.round(y) * cv.width + Math.round(x)) * 4 + 3] < 40) limpos++; }
+  return limpos / total;
+}
+let ultimo = null, tCheck = 0;
+function risco(e) {
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (Hh / r.height), c = cv.getContext('2d');
+  c.globalCompositeOperation = 'destination-out'; c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = Math.max(26, W / 9);
+  c.beginPath(); if (ultimo) c.moveTo(ultimo[0], ultimo[1]); else c.moveTo(x - 0.1, y); c.lineTo(x, y); c.stroke(); ultimo = [x, y];
+  const agora = performance.now(); if (agora - tCheck > 160) { tCheck = agora; Som.tocar('giro', Math.floor(x / 20)); }
+}
+cv.addEventListener('pointerdown', e => { if (!carta || revelada) return; desenhando = true; ultimo = null; cv.setPointerCapture(e.pointerId); risco(e); e.preventDefault(); });
+cv.addEventListener('pointermove', e => { if (desenhando) { risco(e); e.preventDefault(); } });
+['pointerup', 'pointercancel'].forEach(ev => cv.addEventListener(ev, () => { if (!desenhando) return; desenhando = false; ultimo = null; if (percentual() >= 0.5) revelar(); }));
+
+/* ----- rodada ----- */
+function montarCartela(cels) {
+  celulas.forEach((el, i) => { const s = POR_ID[cels[i]]; el.className = 'raspa-cel'; el.innerHTML = `<span aria-hidden="true">${s.emoji}</span><small class="so-leitor">${s.nome}</small>`; });
+}
+function comecar() {
+  const ap = aposta.valor(), sorteio = SORT.raspa(RTP), pg = sorteio.ganho ? pagar(ap, sorteio.ganho.mult) : 0;
+  const id = Eco.apostar('raspadinha', ap, {});
+  if (!id) return;
+  Eco.decidir(id, pg, { cels: sorteio.cels, ganhoId: sorteio.ganho ? sorteio.ganho.id : null });
+  carta = { id, ap, pg, cels: sorteio.cels, ganhoId: sorteio.ganho ? sorteio.ganho.id : null }; revelada = false;
+  montarCartela(carta.cels); cv.style.opacity = 1; cv.style.display = ''; folha(); Som.tocar('clique');
+  status.textContent = 'Raspe a cartela com o dedo.'; atualizar();
+}
+async function revelar() {
+  if (!carta || revelada) return; revelada = true; desenhando = false;
+  cv.style.transition = P.reduzMovimento() ? 'none' : 'opacity .5s'; cv.style.opacity = 0;
+  const { id, ganhoId } = carta, res = Eco.encerrar(id);
+  if (ganhoId) celulas.forEach((el, i) => { if (carta.cels[i] === ganhoId) el.classList.add('gan'); else el.classList.add('apaga'); });
+  const s = ganhoId ? POR_ID[ganhoId] : null;
+  status.textContent = s ? `Três ${s.nome.toLowerCase()}s! ${s.emoji} Você ganhou ${fmt.moedas(res.lucro)} moedas (${fmt.multT(s.mult)}).` : 'Nenhuma trinca nesta cartela. Tente outra!';
+  if (s) { UI.celebrar(res, palco); if (UI.faixaDe(res) > 0 && UI.faixaDe(res) < 3) UI.carimbo(palco, '+' + fmt.moedas(res.lucro), 'ganho', `${s.emoji} ${fmt.multT(s.mult)}`); } else Som.tocar('perda');
+  await esperar(500); cv.style.display = 'none'; atualizar();
+}
+function acaoPrincipal() { if (!carta || revelada) comecar(); else revelar(); }
+function atualizar() {
+  const ativa = !!(carta && !revelada);
+  aposta.travar(ativa);
+  btnPrincipal.textContent = ativa ? 'Revelar tudo' : `Nova cartela · ${fmt.moedas(aposta.valor())}`; btnPrincipal.className = `btn btn--${ativa ? 'mostarda' : 'verde'} btn--grande btn--cheio`;
+}
+aposta.aoMudar(atualizar);
+
+/* retoma uma cartela que ficou aberta */
+const resto = Eco.pendentes('raspadinha');
+resto.slice(1).forEach(p => { if (p.est === 'decidida') Eco.encerrar(p.id); });
+if (resto[0]) {
+  const p = resto[0];
+  if (p.est === 'decidida' && p.info && p.info.cels) { carta = { id: p.id, ap: p.ap, pg: p.pg, cels: p.info.cels, ganhoId: p.info.ganhoId }; aposta.definir(p.ap); montarCartela(carta.cels); status.textContent = 'Sua cartela continua de onde parou. Raspe para ver o resultado.'; }
+  else Eco.encerrar(p.id);
+} else montarCartela(Array.from({ length: 9 }, (_, i) => SIMB[i % SIMB.length].id));
+atualizar();
+requestAnimationFrame(() => { if (carta) folha(); else { cv.style.display = 'none'; celulas.forEach(c => c.classList.add('apaga')); } });
+
+})();
+</script>
+</body>
+</html>

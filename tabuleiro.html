@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tabuleiro da Sorte · Parque Sorte Certa</title>
+<meta name="description" content="Corrida de peões com escadas e cobras.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, Eco, UI, Som, fmt, rtpDe, esperar, numeroEl, multC, Mesa } = P;
+if (!P.iniciar({ jogo: 'tabuleiro' })) return;
+const JOGO = 'tabuleiro', COLS = 5, LINS = 4, FIM = MAT.TAB.fim, SALTOS = MAT.TAB.saltos;
+Mesa.abandonadas(JOGO);
+const painel = Mesa.painel({ jogo: JOGO }), bt = Mesa.botoes(modo => jogar(modo));
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Todos andam ao mesmo tempo. Chegou primeiro à casa 19, ganha.');
+const chanceEl = h('b'), premioEl = h('b'), poteEl = h('b');
+const mesaBox = h('div', { class: 'duelo-mesa' });
+let ass = null, dados = [], pecas = [], nMontado = 0;
+
+/* casa 0 embaixo à esquerda, seguindo em serpentina até a casa 19 em cima à esquerda */
+const posDe = c => { const b = Math.floor(c / COLS), k = c % COLS; return { col: b % 2 === 0 ? k : COLS - 1 - k, row: LINS - 1 - b }; };
+const casas = Array.from({ length: COLS * LINS }, (_, c) => {
+  const s = SALTOS[c], p = posDe(c);
+  return h('div', { class: 'tab-casa' + (s !== undefined ? (s > c ? ' sobe' : ' desce') : '') + (c === FIM ? ' fim' : '') + (c === 0 ? ' ini' : ''), style: { gridColumn: p.col + 1, gridRow: p.row + 1 } },
+    h('b', null, c === FIM ? '🏁' : String(c)), s !== undefined ? h('small', null, (s > c ? '▲ ' : '▼ ') + s) : c === 0 ? h('small', null, 'largada') : null);
+});
+const pecasEl = h('div', { class: 'tab-pecas', 'aria-hidden': 'true' });
+const tabuleiro = h('div', { class: 'tab-tabuleiro', role: 'img', 'aria-label': 'Tabuleiro de 20 casas, da largada na casa 0 até a chegada na casa 19' }, ...casas, pecasEl);
+
+const { palco } = P.montarJogo(JOGO, {
+  mesa: true,
+  palco: [h('div', { class: 'numeros' }, numeroEl('Sua chance', chanceEl), numeroEl('Prêmio', premioEl), numeroEl('Pote', poteEl)), tabuleiro, mesaBox, status],
+  opcoes: [painel.el], botoes: bt.lista.filter(b => !b.hidden), regras: regras()
+});
+
+function regras() {
+  const subidas = Object.entries(SALTOS).filter(([a, b]) => b > a).map(([a, b]) => `${a}→${b}`).join(', '), descidas = Object.entries(SALTOS).filter(([a, b]) => b < a).map(([a, b]) => `${a}→${b}`).join(', ');
+  return `<div class="estrutura-regras"><p>O tabuleiro tem ${FIM + 1} casas, de 0 a ${FIM}. Todos largam na casa 0. A cada rodada todos rolam um dado ao mesmo tempo e andam essa quantidade de casas. Caiu numa escada, sobe: ${subidas}. Caiu num escorregador, desce: ${descidas}. Quem chegar primeiro à casa ${FIM} (ou passar dela) ganha o pote. Se mais de um chegar na mesma rodada, dividem.</p>
+  <h3>A conta</h3><p>Cada dado é sorteado com o gerador seguro do navegador. Todos os peões jogam exatamente a mesma regra, então nenhum lugar leva vantagem: a sua chance é de <b>1 em N</b>, sendo N o número de jogadores (tabela abaixo). O resultado inteiro, rodada por rodada, é gravado antes de o primeiro dado girar.</p>${Mesa.regras(JOGO)}</div>`;
+}
+const vago = i => ({ id: 'v' + i, nome: 'Adversário', tipo: 'vago', emoji: '❔', cor: '#8890C8' });
+function montar(lista) {
+  nMontado = lista.length; ass = Mesa.assentos(lista); dados = lista.map(() => Mesa.dado(1)); pecas = [];
+  lista.forEach((s, i) => ass.corpo(i).append(h('div', { class: 'tab-dado' }, dados[i], h('b', { class: 'num tab-casa-txt' }, 'casa 0'))));
+  pecasEl.replaceChildren(...lista.map((s, i) => {
+    const el = h('div', { class: 'tab-peca', style: { '--dx': ((i % 2) * 2 - 1) * 100 + '%', '--dy': (Math.floor(i / 2) * 2 - 1) * 100 + '%', '--cor': s.cor } }, h('span', { class: 'tab-peao' }, s.emoji));
+    pecas.push(el); colocar(i, 0); return el;
+  }));
+  mesaBox.replaceChildren(ass.el);
+}
+function colocar(i, c) { const p = posDe(Math.min(c, FIM)); pecas[i].style.setProperty('--c', p.col); pecas[i].style.setProperty('--r', p.row); pecas[i].dataset.casa = c; ass.corpo(i).querySelector('.tab-casa-txt').textContent = 'casa ' + Math.min(c, FIM); }
+function atualizar() {
+  const n = painel.n(), mult = MAT.mesaMult(n, Mesa.taxa(JOGO, 'robo'));
+  chanceEl.textContent = '1 em ' + n; premioEl.textContent = multC(mult); poteEl.textContent = fmt.moedas(painel.valor() * 100 * n);
+  if (n !== nMontado) montar([Mesa.eu()].concat(Array.from({ length: n - 1 }, (_, i) => vago(i))));
+}
+painel.aoMudar = atualizar; atualizar();
+
+function calcular(ctx) {
+  const t = MAT.tabuleiro(ctx.rng, ctx.n), turnos = t.turnos.map(lin => ctx.exibir(lin));
+  return { venc: ctx.exibirIdx(t.vencedores), turnos, info: { rodadas: t.t, dados: t.turnos.map(l => l.map(x => x.d)) } };
+}
+async function animar(ctx, r) {
+  montar(ctx.assentos); const rapido = P.reduzMovimento(); Som.tocar('clique'); await esperar(400);
+  const total = r.turnos.length, fim = new Set();
+  for (let t = 0; t < total; t++) {
+    const lin = r.turnos[t], veloz = t > 11, lider = Math.max(...lin.map(x => x.de));
+    status.textContent = `Rodada ${t + 1} de ${total}: rolando os dados…`; UI.tensao(lider >= 13 ? 2 : lider >= 9 ? 1 : 0);
+    lin.forEach((x, i) => dados[i].para(x.d, 2 + (i % 2), rapido ? 0 : 750 + i * 90));
+    if (!rapido) { for (let k = 0; k < 4; k++) { Som.tocar('giro', k * 2); await esperar(veloz ? 90 : 170); } await esperar(veloz ? 100 : 260); } else await esperar(30);
+    Som.clack(10); status.textContent = lin[0] ? `Você tirou ${lin[0].d}.` : '';
+    /* andam juntos, casa por casa */
+    const maxd = Math.max(...lin.map(x => Math.min(x.d, FIM - x.de)));
+    for (let s = 1; s <= maxd; s++) {
+      lin.forEach((x, i) => { if (s <= x.d && x.de + s <= FIM) colocar(i, x.de + s); });
+      Som.nota(300 + s * 70, 0.07, { tipo: 'triangle', vol: 0.05 }); await esperar(rapido ? 20 : veloz ? 70 : 130);
+    }
+    /* escadas e escorregadores */
+    const saltos = lin.map((x, i) => (x.salto !== null ? i : -1)).filter(i => i >= 0);
+    if (saltos.length) {
+      await esperar(rapido ? 20 : 260);
+      saltos.forEach(i => { const x = lin[i]; colocar(i, x.salto); pecas[i].classList.add(x.salto > x.ate ? 'subiu' : 'caiu'); setTimeout(() => pecas[i].classList.remove('subiu', 'caiu'), 700); });
+      const sobe = saltos.some(i => lin[i].salto > lin[i].ate);
+      if (sobe) Som.subida(0.35, 300, 900, 0.05); else Som.tocar('queda');
+      const eu = saltos.indexOf(0) >= 0; if (eu) status.textContent = lin[0].salto > lin[0].ate ? 'Escada! Você subiu.' : 'Escorregador! Você desceu.'; else status.textContent = `${ctx.assentos[saltos[0]].nome} ${lin[saltos[0]].salto > lin[saltos[0]].ate ? 'subiu numa escada' : 'caiu num escorregador'}.`;
+      await esperar(rapido ? 20 : 520);
+    }
+    lin.forEach((x, i) => { if (x.ate >= FIM) { fim.add(i); ass.info(i, 'CHEGOU!', 'quase'); } else ass.info(i, 'casa ' + x.pos); });
+    await esperar(rapido ? 20 : veloz ? 150 : 320);
+  }
+  UI.tensao(0); ass.vence(r.venc); Som.tocar('nivel'); UI.tremer(palco, 1);
+  const euV = r.venc.indexOf(0) >= 0;
+  status.textContent = euV ? (r.venc.length > 1 ? 'Vocês chegaram juntos: o pote é dividido!' : 'Você chegou primeiro!') : `${r.venc.map(i => ctx.assentos[i].nome).join(' e ')} chegou${r.venc.length > 1 ? 'ram' : ''} primeiro.`;
+  await esperar(500);
+}
+function jogar(modo) { return Mesa.rodar({ jogo: JOGO, painel, botoes: bt, modo, palco, status, calcular, animar }); }
+
+Mesa.aoAbrir(painel, bt, jogar);
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Moeda · Parque Sorte Certa</title>
+<meta name="description" content="Cara ou coroa em sequência: cada acerto dobra o prêmio.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'moeda' })) return;
+const RTP = rtpDe('moeda'), MAX = MAT.MOEDA_MAX, NOME = ['Cara', 'Coroa'], SIMB = ['★', '♛'];
+let rodada = null, ocupado = false, lado = 0, rot = 0;
+
+const moeda = h('div', { class: 'moeda-3d', 'aria-hidden': 'true' }, h('div', { class: 'moeda-face a' }, SIMB[0]), h('div', { class: 'moeda-face b' }, SIMB[1]));
+const voo = h('div', { class: 'moeda-voo' }, moeda);
+const cena = h('div', { class: 'moeda-cena' }, voo, h('i', { class: 'moeda-sombra' }));
+const acertosEl = h('b'), multEl = h('b'), retEl = h('b');
+const cadeia = h('div', { class: 'moeda-cadeia', role: 'list', 'aria-label': 'Lançamentos desta rodada' });
+const proxEl = h('p', { class: 'moeda-prox', 'aria-live': 'polite' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha cara ou coroa e lance a moeda.');
+const segLado = h('div', { class: 'seg', role: 'group', 'aria-label': 'Escolha cara ou coroa' }, [0, 1].map(i => h('button', { type: 'button', 'data-i': i, 'aria-pressed': String(i === lado), onclick: () => { if (!ocupado) { lado = i; Som.tocar('clique'); atualizar(); } } }, `${SIMB[i]} ${NOME[i]}`)));
+const btnLancar = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: lancar });
+const btnRetirar = h('button', { class: 'btn btn--mostarda btn--grande btn--cheio', type: 'button', onclick: () => retirar(false) });
+const { palco, aposta } = P.montarJogo('moeda', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Acertos', acertosEl), numeroEl('Multiplicador', multEl), numeroEl('Retirada', retEl)), cena, proxEl, cadeia, status],
+  opcoes: [h('div', null, h('div', { class: 'rotulo-campo' }, 'Seu palpite'), segLado)], botoes: [btnLancar, btnRetirar], regras: regras()
+});
+
+function regras() {
+  const lin = Array.from({ length: MAX }, (_, i) => [String(i + 1), fmt.pct(Math.pow(0.5, i + 1) * 100, i > 6 ? 2 : 1), fmt.mult(MAT.moedaMult(i + 1, RTP))]);
+  return `<div class="estrutura-regras"><p>Escolha cara ou coroa e lance a moeda. Acertou: o multiplicador dobra e você escolhe entre retirar o prêmio ou lançar de novo. Errou: a aposta se perde. Depois de ${MAX} acertos seguidos o prêmio é pago sozinho.</p>
+  <h3>A conta</h3><p>Cada lançamento tem 50% de chance. Com k acertos, o prêmio é ${fmt.pctT(RTP * 100)} × 2<sup>k</sup>. Por isso, em qualquer ponto em que você pare, o retorno médio é ${fmt.pctT(RTP * 100)}.</p>
+  ${P.tabelaRegras(['Acertos seguidos', 'Chance de chegar lá', 'Prêmio'], lin)}
+  <p>O lado da moeda é sorteado com o gerador seguro do navegador a cada lançamento, e a sua escolha não muda a chance.</p></div>`;
+}
+
+const mult = () => (rodada ? MAT.moedaMult(rodada.k, RTP) : 1);
+function pintarCadeia() { cadeia.replaceChildren(...rodada.hist.map(x => h('span', { class: 'mini-moeda ' + (x.ok ? 'ok' : 'erro'), role: 'listitem', title: `${NOME[x.esc]}: saiu ${NOME[x.saiu]}` }, SIMB[x.saiu]))); }
+
+/* a moeda sobe, gira e cai com o lado que já foi sorteado */
+async function girarMoeda(r) {
+  if (P.reduzMovimento()) { rot = Math.ceil(rot / 360) * 360 + (r ? 180 : 0); moeda.style.transition = 'none'; moeda.style.transform = `rotateY(${rot}deg)`; await esperar(200); return; }
+  rot = Math.ceil(rot / 360) * 360 + 360 * (4 + P.randInt(3)) + (r ? 180 : 0);
+  voo.classList.remove('lanca'); void voo.offsetWidth; voo.classList.add('lanca');
+  moeda.style.transition = 'transform 1.15s cubic-bezier(.25,.6,.3,1)'; moeda.style.transform = `rotateY(${rot}deg)`;
+  Som.moedaGira(1.0); await esperar(1200); Som.clack(6);
+}
+
+async function lancar() {
+  if (ocupado) return;
+  if (rodada && rodada.fim) rodada = null;
+  if (!rodada) {
+    const ap = aposta.valor(), id = Eco.apostar('moeda', ap, { k: 0, hist: [] });
+    if (!id) return;
+    rodada = { id, ap, k: 0, hist: [], fim: false }; cadeia.replaceChildren();
+  }
+  const r = SORT.moeda(), acertou = r === lado, hist = rodada.hist.concat({ esc: lado, saiu: r, ok: acertou });
+  /* o resultado fica gravado antes da animação: fechar a página no meio não desfaz a rodada */
+  if (acertou) Eco.info(rodada.id, { k: rodada.k + 1, hist }); else Eco.decidir(rodada.id, 0, { k: rodada.k, hist });
+  ocupado = true; atualizar(); status.textContent = 'Lançando…'; UI.tensao(rodada.k >= 7 ? 3 : rodada.k >= 4 ? 2 : rodada.k >= 2 ? 1 : 0);
+  await girarMoeda(r);
+  UI.tensao(0);
+  rodada.hist = hist; pintarCadeia();
+  if (acertou) {
+    rodada.k++; Som.tocar('gema', rodada.k); Som.vibrar(14); UI.flutuar(cena, multC(MAT.moedaMult(rodada.k, RTP)), 'ganha');
+    status.textContent = `Saiu ${NOME[r].toLowerCase()}! Você acertou. Retire ou lance de novo.`;
+    ocupado = false;
+    if (rodada.k >= MAX) { await esperar(500); retirar(true); return; }
+  } else {
+    rodada.fim = true; rodada.perdeu = true; ocupado = false;
+    const res = Eco.encerrar(rodada.id); Som.vibrar([80, 40, 120]); UI.tremer(palco, 1);
+    status.textContent = `Saiu ${NOME[r].toLowerCase()}. Não foi dessa vez, a aposta se perdeu.`; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', `Saiu ${NOME[r]}`); UI.celebrar(res, palco);
+  }
+  atualizar();
+}
+function retirar(auto) {
+  if (!rodada || rodada.fim || !rodada.k || ocupado) return;
+  const m = mult(), pg = pagar(rodada.ap, m); rodada.fim = true;
+  Eco.decidir(rodada.id, pg, { k: rodada.k, hist: rodada.hist }); const res = Eco.encerrar(rodada.id);
+  status.textContent = auto ? `Dez acertos seguidos! Prêmio máximo: ${fmt.moedas(pg)} moedas.` : `Você retirou ${fmt.moedas(pg)} moedas.`;
+  UI.carimbo(palco, '+' + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', `${multC(m)} · ${rodada.k} ${rodada.k === 1 ? 'acerto' : 'acertos'}`); UI.celebrar(res, palco); atualizar();
+}
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), k = r ? r.k : 0;
+  acertosEl.textContent = String(k);
+  if (r && r.perdeu) { multEl.textContent = '0×'; retEl.textContent = '0'; } else { multEl.textContent = k ? multC(mult()) : '1×'; retEl.textContent = k ? fmt.moedas(pagar(r.ap, mult())) : '—'; }
+  multEl.parentNode.classList.toggle('ruim', !!(r && r.perdeu)); multEl.parentNode.classList.toggle('bom', !!(r && r.fim && !r.perdeu && k));
+  proxEl.textContent = ativa ? `Se acertar o próximo: ${multC(MAT.moedaMult(k + 1, RTP))}` : '';
+  aposta.travar(ativa);
+  $$('button', segLado).forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.i) === lado)); b.disabled = ocupado; });
+  btnLancar.textContent = ocupado ? 'Lançando…' : ativa ? 'Lançar de novo' : `Apostar ${fmt.moedas(aposta.valor())} e lançar`;
+  btnLancar.disabled = ocupado;
+  btnRetirar.textContent = ativa && k ? `Retirar ${fmt.moedas(pagar(r.ap, mult()))}` : 'Retirar'; btnRetirar.disabled = !(ativa && k) || ocupado;
+}
+aposta.aoMudar(atualizar);
+const aberta = P.retomar('moeda')[0];
+if (aberta) { const i = aberta.info || {}; rodada = { id: aberta.id, ap: aberta.ap, k: i.k || 0, hist: (i.hist || []).slice(), fim: false }; aposta.definir(aberta.ap); pintarCadeia(); status.textContent = 'Sua rodada continua de onde parou.'; }
+atualizar();
+
+})();
+</script>
+</body>
+</html>

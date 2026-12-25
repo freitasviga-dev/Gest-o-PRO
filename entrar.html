@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Entrar · Parque Sorte Certa</title>
+<meta name="description" content="Crie sua conta com nome e senha ou entre para guardar o seu progresso.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app" class="estreito"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, UI, Som, Nuvem, A, fmt } = P;
+if (!P.iniciar({ pagina: 'entrar' })) return;
+const app = document.getElementById('app'), S = P.estado();
+const volta = new URLSearchParams(location.search).get('voltar'), destino = /^[a-z0-9_-]+\.html$/i.test(volta || '') ? volta : 'index.html';
+
+const campo = (id, rotulo, o) => h('label', { class: 'conta-campo', for: id }, h('span', null, rotulo), h('input', Object.assign({ id, class: 'campo-texto', type: 'text', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }, o)));
+const erroEl = h('p', { class: 'campo-erro', role: 'alert', hidden: true });
+const mostrarErro = t => { erroEl.textContent = t || ''; erroEl.hidden = !t; };
+
+function aviso(titulo, texto, botoes) {
+  return h('section', { class: 'bilhete conta-cartao' }, h('h1', null, titulo), h('p', null, texto), h('div', { class: 'acoes' }, ...botoes));
+}
+const visitante = () => h('a', { class: 'btn btn--papel', href: 'index.html' }, 'Jogar como visitante');
+
+function naoConfigurada() {
+  return aviso('As contas ainda não estão ligadas', 'Neste momento o parque guarda tudo só neste aparelho. Quem cuida do site precisa colar a chave do Firebase no arquivo ajustes.js para liberar contas, placar e desafios entre jogadores. Enquanto isso, você joga normalmente como visitante.', [visitante()]);
+}
+function jaLogado() {
+  const c = Nuvem.conta();
+  return h('section', { class: 'bilhete conta-cartao' }, h('h1', null, 'Você está dentro'), h('p', null, 'Conta: ', h('b', null, c.nome)), idEl(c.id),
+    h('div', { class: 'acoes' }, h('a', { class: 'btn btn--verde', href: destino }, 'Ir para o parque'), h('button', { class: 'btn btn--papel', type: 'button', onclick: () => Nuvem.sair() }, 'Sair desta conta')));
+}
+function idEl(id) {
+  if (!id) return null;
+  return h('div', { class: 'conta-id' }, h('small', null, 'ID de suporte'), h('b', { class: 'num' }, id),
+    h('button', { class: 'btn btn--papel btn--pequeno', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(String(id)); UI.toast('ID copiado.', 'ok'); } catch (e) { UI.toast('Seu ID é ' + id + '. Anote.', 'ok'); } } }, 'Copiar'));
+}
+
+function formulario() {
+  let aba = 'entrar', ocupado = false;
+  const nome = campo('conta-nome', 'Seu nome de jogador', { maxlength: '16', autocomplete: 'username', placeholder: 'ex.: Maria_77' });
+  const senha = campo('conta-senha', 'Senha', { type: 'password', autocomplete: 'current-password', placeholder: 'pelo menos 6 caracteres' });
+  const senha2 = campo('conta-senha2', 'Repita a senha', { type: 'password', autocomplete: 'new-password' });
+  const idade = h('input', { type: 'checkbox', id: 'conta-18' }), levar = h('input', { type: 'checkbox', id: 'conta-levar', checked: true });
+  const temProgresso = (S.stats.rodadas || 0) > 0;
+  const idadeEl = h('label', { class: 'conta-check' }, idade, h('span', null, 'Tenho 18 anos ou mais.'));
+  const levarEl = temProgresso ? h('label', { class: 'conta-check' }, levar, h('span', null, 'Levar o meu progresso de visitante (moedas, nível e figurinhas) para esta conta.')) : null;
+  const dicaNome = h('p', { class: 'dica' }, 'O nome é único: ninguém mais pode usar o mesmo. Não use o seu nome completo. Dá para trocar o apelido do perfil depois.');
+  const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'submit' }, 'Entrar');
+  const abas = h('div', { class: 'seg', role: 'group', 'aria-label': 'Entrar ou criar conta' }, ['entrar', 'criar'].map(k => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === aba), onclick: () => { aba = k; mostrarErro(''); ver(); } }, k === 'entrar' ? 'Já tenho conta' : 'Criar conta')));
+  const form = h('form', { class: 'conta-form', novalidate: true }, nome, dicaNome, senha, senha2, idadeEl, levarEl, erroEl, btn,
+    h('p', { class: 'dica' }, 'Sua senha vai direto para o serviço de contas do Google (Firebase) e não fica guardada no parque. Se esquecer a senha, não dá para recuperar: crie outra conta ou fale com o suporte com o seu ID.'));
+  function ver() {
+    abas.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === aba)));
+    const criar = aba === 'criar';
+    senha2.hidden = idadeEl.hidden = dicaNome.hidden = !criar; if (levarEl) levarEl.hidden = !criar;
+    senha.querySelector('input').autocomplete = criar ? 'new-password' : 'current-password';
+    btn.textContent = ocupado ? 'Aguarde…' : criar ? 'Criar a minha conta' : 'Entrar'; btn.disabled = ocupado;
+  }
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault(); if (ocupado) return;
+    const n = nome.querySelector('input').value.trim(), s = senha.querySelector('input').value, criar = aba === 'criar';
+    const v = Nuvem.validar(n, s); if (v) { mostrarErro(criar ? v : 'Nome ou senha incorretos.'); return; }
+    if (criar) {
+      if (s !== senha2.querySelector('input').value) { mostrarErro('As duas senhas não são iguais.'); return; }
+      if (!idade.checked) { mostrarErro('Para criar a conta é preciso ter 18 anos ou mais.'); return; }
+    }
+    mostrarErro(''); ocupado = true; ver();
+    try {
+      const c = criar ? await Nuvem.criar(n, s, { levar: !!(levarEl && levar.checked) }) : await Nuvem.entrar(n, s);
+      Som.tocar('ganho');
+      if (criar) app.replaceChildren(h('section', { class: 'bilhete conta-cartao conta-ok' }, h('h1', null, 'Conta criada!'), h('p', null, 'Bem-vindo, ', h('b', null, c.nome), '. Guarde o seu número de suporte:'), idEl(c.id),
+        h('p', { class: 'dica' }, 'Se precisar de ajuda, é com este número que o suporte encontra a sua conta. Anote também a senha: ela não pode ser recuperada.'), h('div', { class: 'acoes' }, h('a', { class: 'btn btn--verde btn--grande', href: destino }, 'Começar a jogar'))));
+      else location.href = destino;
+    } catch (e) { mostrarErro(e.amigavel || 'Não deu certo agora. Tente de novo.'); }
+    ocupado = false; if (document.body.contains(form)) ver();
+  });
+  ver();
+  return h('section', { class: 'bilhete conta-cartao' }, h('h1', null, 'Sua conta no parque'), h('p', null, 'Com a conta, o seu progresso fica salvo na nuvem, você aparece no placar e pode desafiar outros jogadores.'), abas, form, h('p', { class: 'conta-visit' }, visitante()));
+}
+
+app.append(!Nuvem.configurada() ? naoConfigurada() : Nuvem.logado() ? jaLogado() : formulario());
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plinko · Parque Sorte Certa</title>
+<meta name="description" content="Solte a bolinha e veja onde ela cai.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, esperar, $$ } = P;
+if (!P.iniciar({ jogo: 'plinko' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('plinko');
+const RISCOS = { verde: 'Baixo', amarelo: 'Médio', vermelho: 'Alto' };
+const TAB = { verde: MAT.plinkoTabela('verde', RTP), amarelo: MAT.plinkoTabela('amarelo', RTP), vermelho: MAT.plinkoTabela('vermelho', RTP) };
+const CORES_BOLA = ['#F0432F', '#FFB81F', '#FF7EB6', '#3FB8E8', '#12B886'];
+const LIMITE_VOANDO = 10;
+let risco = 'amarelo', modoAuto = false, autoAtivo = false, autoN = 10, voando = 0, corVez = 0;
+
+/* ----- palco ----- */
+const cv = h('canvas', { class: 'plinko-cv', role: 'img', 'aria-label': 'Tabuleiro do Plinko com 14 fileiras de pinos' });
+const slots = h('div', { class: 'slots', role: 'list', 'aria-label': 'Prêmio de cada casa' });
+const tabuleiro = h('div', { class: 'plinko' }, cv, slots);
+const historico = h('div', { class: 'historico-bolas', 'aria-label': 'Últimas bolinhas', role: 'list' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha o risco e solte a bolinha.');
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, tabuleiro, historico, status);
+
+/* ----- controles ----- */
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'plinko' });
+const segRisco = h('div', { class: 'seg', role: 'group', 'aria-label': 'Nível de risco' }, Object.entries(RISCOS).map(([k, n]) => h('button', { type: 'button', 'data-k': k, class: 'risco-' + k, 'aria-pressed': String(k === risco), onclick: () => { risco = k; Som.tocar('clique'); atualizar(); } }, n)));
+const segModo = h('div', { class: 'seg seg--roxo', role: 'group', 'aria-label': 'Modo de jogo' }, [['Manual', false], ['Automático', true]].map(([t, v]) => h('button', { type: 'button', 'data-v': String(v), 'aria-pressed': String(v === modoAuto), onclick: () => { if (!autoAtivo) { modoAuto = v; atualizar(); } } }, t)));
+const segN = h('div', { class: 'seg seg--verde', role: 'group', 'aria-label': 'Quantidade de bolinhas no automático' }, [5, 10, 25, 50].map(n => h('button', { type: 'button', 'data-n': n, 'aria-pressed': String(n === autoN), onclick: () => { if (!autoAtivo) { autoN = n; atualizar(); } } }, n)));
+const blocoAuto = h('div', { hidden: true }, h('div', { class: 'rotulo-campo' }, 'Bolinhas'), segN);
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+controles.append(h('section', { class: 'bilhete', 'aria-label': 'Opções da rodada' },
+  h('div', null, h('div', { class: 'rotulo-campo' }, 'Risco', h('small', null, 'risco alto: prêmios nas pontas')), segRisco),
+  h('div', null, h('div', { class: 'rotulo-campo' }, 'Modo'), segModo), blocoAuto,
+  h('div', { class: 'acoes-jogo' }, btnPrincipal)));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+function regras() {
+  const lin = Array.from({ length: 15 }, (_, k) => [k + 1, fmt.pct(MAT.plinkoProb(k) * 100, MAT.plinkoProb(k) < 0.001 ? 3 : 2), fmt.mult(TAB.verde[k]), fmt.mult(TAB.amarelo[k]), fmt.mult(TAB.vermelho[k])]);
+  const r = c => fmt.pctT(MAT.plinkoRtp(TAB[c]) * 100);
+  return `<div class="estrutura-regras"><p>A bolinha cai por 14 fileiras de pinos. Em cada pino ela vai para a esquerda ou para a direita, com a mesma chance. Ela termina em uma das 15 casas e paga o prêmio daquela casa.</p>
+  <p>O nível de risco muda a tabela de prêmios: no risco baixo os prêmios são parecidos, no alto as pontas pagam muito e o centro paga pouco ou nada.</p>
+  <h3>Retorno</h3><p>Retorno calculado a partir das tabelas abaixo: baixo ${r('verde')}, médio ${r('amarelo')}, alto ${r('vermelho')}.</p>
+  ${P.tabelaRegras(['Casa', 'Chance', 'Baixo', 'Médio', 'Alto'], lin)}
+  <h3>Sorteio</h3><p>O caminho da bolinha é sorteado com o gerador seguro do navegador na hora em que você a solta. A animação só mostra o caminho já sorteado.</p></div>`;
+}
+P.jogoTopo(app, 'plinko', { regras: regras(), rtpTxt: P.rtpTexto('plinko') });
+
+/* ----- tabuleiro ----- */
+const fmtSlot = m => (m >= 100 ? String(Math.round(m)) : m >= 10 ? String(Math.round(m * 10) / 10).replace('.', ',') : String(Math.round(m * 100) / 100).replace('.', ','));
+const classeSlot = m => (m >= 50 ? 's5' : m >= 10 ? 's4' : m >= 2 ? 's3' : m >= 1 ? 's2' : m > 0 ? 's1' : 's0');
+const slotEls = Array.from({ length: 15 }, () => h('div', { class: 'slot', role: 'listitem' }));
+slots.append(...slotEls);
+function pintarSlots() { slotEls.forEach((el, k) => { const m = TAB[risco][k]; el.className = 'slot ' + classeSlot(m); el.textContent = fmtSlot(m); el.setAttribute('aria-label', `Casa ${k + 1}: ${fmt.mult(m)}`); }); }
+
+let W = 0, H = 0, dx = 0, dy = 0, topo = 0, dpr = 1;
+const bolas = [], pulsos = new Map();
+const pegX = (i, j) => W / 2 + (j - i / 2) * dx, pegY = i => topo + i * dy;
+function medir() {
+  W = tabuleiro.clientWidth; if (!W) return;
+  dx = W / 15; dy = dx * 0.93; topo = dx * 1.25; H = topo + 13.4 * dy + dx * 0.2; dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  desenhar();
+}
+function desenhar(agora) {
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const pr = Math.max(2.2, dx * 0.105);
+  for (let i = 0; i < 14; i++) for (let j = 0; j <= i; j++) {
+    const x = pegX(i, j), y = pegY(i), pu = pulsos.get(i * 20 + j), k = pu ? Math.max(0, 1 - (agora - pu) / 260) : 0;
+    if (pu && k <= 0) pulsos.delete(i * 20 + j);
+    c.beginPath(); c.arc(x, y, pr * (1 + k * 0.9), 0, 7); c.fillStyle = k > 0 ? '#FFB81F' : '#FFF4DA'; c.fill();
+    if (!k) { c.beginPath(); c.arc(x - pr * 0.3, y - pr * 0.3, pr * 0.35, 0, 7); c.fillStyle = '#ffffff99'; c.fill(); }
+    if (k > 0) { c.beginPath(); c.arc(x, y, pr * (1.6 + k * 2.2), 0, 7); c.strokeStyle = `rgba(255,184,31,${k * 0.5})`; c.lineWidth = 2; c.stroke(); }
+  }
+  const br = Math.max(4, dx * 0.3);
+  bolas.forEach(b => {
+    b.rastro.forEach((p, n) => { c.beginPath(); c.arc(p[0], p[1], br * (0.35 + n * 0.08), 0, 7); c.fillStyle = b.cor + '26'; c.fill(); });
+    c.beginPath(); c.ellipse(b.x + 2, b.y + br * 0.8, br * 0.85, br * 0.3, 0, 0, 7); c.fillStyle = '#00000044'; c.fill();
+    c.beginPath(); c.arc(b.x, b.y, br, 0, 7); c.fillStyle = b.cor; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#0A0C2A'; c.stroke();
+    c.beginPath(); c.arc(b.x - br * 0.32, b.y - br * 0.35, br * 0.28, 0, 7); c.fillStyle = '#ffffffb0'; c.fill();
+  });
+}
+
+/* trajeto: Q0 = origem, Q1..Q14 = pinos das fileiras 0..13, Q15 = casa final */
+function trajeto(caminho) {
+  const q = [[W / 2, topo - dy * 1.3]]; let k = 0;
+  q.push([pegX(0, 0), pegY(0) - dx * 0.36]);
+  for (let i = 0; i < 14; i++) {
+    k += caminho[i];
+    if (i < 13) q.push([pegX(i + 1, k), pegY(i + 1) - dx * 0.36]); else q.push([W / 2 + (k - 7) * dx, topo + 13.35 * dy]);
+  }
+  return q;
+}
+let rodando = false;
+function laco(agora) {
+  for (let n = bolas.length - 1; n >= 0; n--) {
+    const b = bolas[n], seg = b.q.length - 1, dur = [260].concat(Array(14).fill(175));
+    let t = agora - b.t0, s = 0;
+    while (s < seg && t >= dur[s]) { t -= dur[s]; s++; }
+    if (s !== b.seg) { // chegou a um pino
+      for (let z = b.seg; z < s; z++) { if (z < 14) { const i = z, j = b.pino[z]; pulsos.set(i * 20 + j, agora); Som.tocar('tick', z); } }
+      b.seg = s;
+    }
+    if (s >= seg) { bolas.splice(n, 1); chegou(b); continue; }
+    const u = t / dur[s], A0 = b.q[s], A1 = b.q[s + 1], ex = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    b.x = A0[0] + (A1[0] - A0[0]) * (s === 0 ? u : ex);
+    const hop = s === 0 ? 0 : dy * 0.42; b.y = A0[1] + (A1[1] - A0[1]) * u * u - hop * 4 * u * (1 - u) * (1 - u * 0.4);
+    b.rastro.push([b.x, b.y]); if (b.rastro.length > 5) b.rastro.shift();
+  }
+  desenhar(agora);
+  if (bolas.length || pulsos.size) requestAnimationFrame(laco); else rodando = false;
+}
+function iniciarLaco() { if (!rodando) { rodando = true; requestAnimationFrame(laco); } }
+
+function soltar() {
+  if (voando >= LIMITE_VOANDO) return false;
+  const ap = aposta.valor(), sorteio = SORT.plinko(), tab = TAB[risco], mult = tab[sorteio.k], pg = pagar(ap, mult);
+  const id = Eco.apostar('plinko', ap, { cor: risco, k: sorteio.k });
+  if (!id) return false;
+  Eco.decidir(id, pg, { k: sorteio.k, cor: risco, mult });
+  voando++;
+  const pino = []; let k = 0; for (let i = 0; i < 14; i++) { pino.push(k); k += sorteio.caminho[i]; }
+  const cor = CORES_BOLA[corVez++ % CORES_BOLA.length];
+  bolas.push({ id, ap, k: sorteio.k, mult, risco, q: trajeto(sorteio.caminho), pino, seg: 0, t0: performance.now(), x: W / 2, y: -20, rastro: [], cor });
+  if (P.reduzMovimento()) { const b = bolas.pop(); chegou(b); return true; }
+  iniciarLaco(); atualizar(); return true;
+}
+function chegou(b) {
+  voando--;
+  const res = Eco.encerrar(b.id), el = slotEls[b.k];
+  if (el) { el.classList.remove('bate'); void el.offsetWidth; el.classList.add('bate'); }
+  Som.tocar(res && res.ganhou ? (b.mult >= 10 ? 'grande' : 'gema') : 'pop', 2);
+  const chip = h('span', { class: 'bolinha ' + classeSlot(b.mult), role: 'listitem', title: `${fmt.mult(b.mult)} · ${RISCOS[b.risco]}` }, fmtSlot(b.mult));
+  historico.prepend(chip); while (historico.children.length > 10) historico.lastChild.remove();
+  if (res) {
+    status.textContent = res.pg > res.ap ? `Casa ${b.k + 1}: ${fmt.mult(b.mult)}. Você ganhou ${fmt.moedas(res.lucro)} moedas.` : res.pg === res.ap ? `Casa ${b.k + 1}: ${fmt.mult(b.mult)}. A aposta voltou.` : `Casa ${b.k + 1}: ${fmt.mult(b.mult)}. Voltaram ${fmt.moedas(res.pg)} moedas.`;
+    if (res.ganhou && (b.mult >= 5 || !autoAtivo)) UI.celebrar(res, tabuleiro); else if (!res.ganhou && !autoAtivo) Som.tocar('perda');
+    if (!autoAtivo && res.ganhou) UI.flutuar(el, fmt.mult(b.mult), 'ganha');
+  }
+  atualizar();
+}
+
+async function iniciarAuto() {
+  autoAtivo = true; atualizar();
+  for (let n = 0; n < autoN && autoAtivo; n++) {
+    while (autoAtivo && voando >= 6) await esperar(120);
+    if (!autoAtivo || !soltar()) break;
+    status.textContent = `Automático: bolinha ${n + 1} de ${autoN}`;
+    await esperar(520);
+  }
+  autoAtivo = false; atualizar();
+}
+function acaoPrincipal() { if (modoAuto) { if (autoAtivo) { autoAtivo = false; atualizar(); } else iniciarAuto(); } else soltar(); }
+
+function atualizar() {
+  pintarSlots();
+  $$('button', segRisco).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === risco)));
+  $$('button', segModo).forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === 'true') === modoAuto)); b.disabled = autoAtivo; });
+  $$('button', segN).forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.n) === autoN)); b.disabled = autoAtivo; });
+  blocoAuto.hidden = !modoAuto;
+  aposta.travar(autoAtivo);
+  btnPrincipal.textContent = modoAuto ? (autoAtivo ? 'Parar o automático' : `Iniciar ${autoN} bolinhas`) : `Soltar bolinha · ${fmt.moedas(aposta.valor())}`;
+  btnPrincipal.className = `btn btn--${autoAtivo ? 'tomate' : 'verde'} btn--grande btn--cheio`;
+  btnPrincipal.disabled = !modoAuto && voando >= LIMITE_VOANDO;
+}
+aposta.aoMudar(atualizar);
+
+P.retomar('plinko');
+if (window.ResizeObserver) new ResizeObserver(() => medir()).observe(tabuleiro); else window.addEventListener('resize', medir);
+atualizar(); medir();
+
+})();
+</script>
+</body>
+</html>

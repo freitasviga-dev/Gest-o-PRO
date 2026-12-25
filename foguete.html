@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Foguete · Parque Sorte Certa</title>
+<meta name="description" content="Suba e retire antes de o foguete explodir.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, ic, pagar, rtpDe, esperar, clamp, $$ } = P;
+if (!P.iniciar({ jogo: 'foguete' })) return;
+const app = document.getElementById('app'), RTP = rtpDe('foguete');
+const TAXA = 0.1, ESPERA = 1800; // o multiplicador cresce como e^(0,1 × segundos)
+const multEm = s => Math.exp(TAXA * Math.max(0, s)), tempoDe = m => Math.log(m) / TAXA;
+let rodada = null, alvoAuto = false, alvoVal = 2, ultimos = [], fantasma = null, quadroId = 0;
+
+/* ----- palco ----- */
+const cv = h('canvas', { class: 'fg-cv', role: 'img', 'aria-label': 'Gráfico do voo do foguete' });
+const grande = h('div', { class: 'fg-mult', 'aria-hidden': 'true' }, '1,00×');
+const palcoCv = h('div', { class: 'fg-palco' }, cv, grande);
+const historico = h('div', { class: 'historico-bolas h-exp', role: 'list', 'aria-label': 'Últimas explosões' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha a aposta e decole.');
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, palcoCv, historico, status);
+
+/* ----- controles ----- */
+const controles = h('aside', { class: 'controles' });
+const aposta = UI.aposta(controles, { jogo: 'foguete' });
+const campoAlvo = h('input', { class: 'alvo-campo', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Multiplicador para retirar sozinho' });
+const interruptor = h('button', { type: 'button', 'aria-pressed': 'false', role: 'switch', 'aria-label': 'Retirar sozinho', onclick: () => { if (!voando()) { alvoAuto = !alvoAuto; Som.tocar('clique'); atualizar(); } } });
+const chipsAlvo = h('div', { class: 'seg', role: 'group', 'aria-label': 'Multiplicadores rápidos' }, [1.5, 2, 5, 10].map(v => h('button', { type: 'button', 'data-v': v, onclick: () => { if (!voando()) { alvoVal = v; alvoAuto = true; atualizar(); } } }, fmt.mult(v))));
+campoAlvo.addEventListener('change', () => { const n = parseFloat(String(campoAlvo.value).replace(/[×x\s]/g, '').replace(',', '.')); if (isFinite(n)) alvoVal = clamp(Math.round(n * 100) / 100, 1.01, 1000); atualizar(); });
+campoAlvo.addEventListener('focus', () => campoAlvo.select());
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+controles.append(h('section', { class: 'bilhete', 'aria-label': 'Retirada automática' },
+  h('div', { class: 'interruptor' }, h('div', null, h('b', null, 'Retirar sozinho'), h('small', null, 'sai no multiplicador escolhido')), interruptor),
+  h('div', { class: 'alvo-linha' }, h('span', { class: 'alvo-wrap' }, campoAlvo), chipsAlvo),
+  h('div', { class: 'acoes-jogo' }, btnPrincipal)));
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+const voando = () => !!(rodada && !rodada.fim);
+
+function regras() {
+  const lin = [1.5, 2, 5, 10, 100].map(m => [fmt.mult(m), fmt.pct(RTP / m * 100, m >= 100 ? 2 : 1)]);
+  return `<div class="estrutura-regras"><p>O foguete decola e o multiplicador sobe a cada segundo. Toque em Retirar antes de ele explodir para ganhar a aposta vezes o multiplicador daquele momento. Se explodir antes, a aposta se perde.</p>
+  <p>Se quiser, ligue Retirar sozinho: o parque retira no multiplicador escolhido, mesmo com a tela apagada ou a página fechada.</p>
+  <h3>Chance de chegar longe</h3><p>A chance de o foguete passar de um multiplicador é o retorno (${fmt.pctT(RTP * 100)}) dividido por ele. Por isso o retorno médio é ${fmt.pctT(RTP * 100)} em qualquer ponto de retirada.</p>
+  ${P.tabelaRegras(['Multiplicador', 'Chance de chegar'], lin)}
+  <p>Em ${fmt.pct((1 - RTP) * 100, 1)} das rodadas o foguete explode logo na decolagem, em 1,00×.</p>
+  <h3>Sorteio</h3><p>O ponto de explosão é sorteado com o gerador seguro do navegador na hora em que você decola e fica guardado. Retirar mais tarde ou mais cedo não muda esse ponto.</p></div>`;
+}
+P.jogoTopo(app, 'foguete', { regras: regras() });
+
+/* ----- desenho ----- */
+let W = 0, H = 0, dpr = 1; const estrelas = Array.from({ length: 70 }, () => [Math.random(), Math.random(), 0.3 + Math.random() * 0.9]); let parts = [];
+function medir() { W = palcoCv.clientWidth; if (!W) return; H = Math.round(Math.min(340, W * 0.82)); dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px'; palcoCv.style.height = H + 'px'; quadro(); }
+function nave(c, x, y, ang, k, chama) {
+  c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, k);
+  c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#0A0C2A';
+  if (chama > 0) { c.fillStyle = '#FF7A1A'; c.beginPath(); c.moveTo(-14, -7); c.quadraticCurveTo(-14 - 24 * chama, 0, -14, 7); c.closePath(); c.fill(); c.fillStyle = '#FFE08A'; c.beginPath(); c.moveTo(-14, -4); c.quadraticCurveTo(-14 - 14 * chama, 0, -14, 4); c.closePath(); c.fill(); }
+  c.fillStyle = '#FFB81F'; c.beginPath(); c.moveTo(-10, -9); c.lineTo(-20, -19); c.lineTo(-2, -12); c.closePath(); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-10, 9); c.lineTo(-20, 19); c.lineTo(-2, 12); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#FFF4DA'; c.beginPath(); c.moveTo(-16, -9); c.lineTo(8, -9); c.quadraticCurveTo(24, -6, 28, 0); c.quadraticCurveTo(24, 6, 8, 9); c.lineTo(-16, 9); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#F0432F'; c.beginPath(); c.moveTo(12, -8); c.quadraticCurveTo(24, -5, 28, 0); c.quadraticCurveTo(24, 5, 12, 8); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#3FB8E8'; c.beginPath(); c.arc(-1, 0, 4.6, 0, 7); c.fill(); c.stroke();
+  c.restore();
+}
+function quadro(agora) {
+  if (!W) return;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const r = rodada, ag = agora || performance.now();
+  let s = 0, m = 1, fase = 'espera';
+  if (r) { const dt = (Date.now() - r.t0) / 1000; if (dt < 0) { fase = 'contagem'; s = 0; } else { fase = r.fim && !fantasma ? 'fim' : 'voo'; s = r.fim ? r.sFim : dt; } m = multEm(s); }
+  if (fantasma) { s = fantasma.s; m = multEm(s); fase = 'voo'; }
+  if (r && r.fim && !fantasma) { s = r.sFim; m = r.mFim; }
+  const fundo = c.createLinearGradient(0, 0, 0, H); fundo.addColorStop(0, '#0B0E3A'); fundo.addColorStop(1, '#25308A'); c.fillStyle = fundo; c.fillRect(0, 0, W, H);
+  estrelas.forEach(([sx, sy, d]) => { const x = (((sx - s * 0.012 * d) % 1) + 1) % 1 * W; c.fillStyle = `rgba(255,244,218,${0.25 + d * 0.45})`; c.fillRect(x, sy * H, d * 2, d * 2); });
+  const L = 38, B = H - 28, T = 16, R = 16, pw = W - L - R, ph = B - T, sMax = Math.max(9, s * 1.12), mMax = Math.max(2.2, m * 1.2);
+  const X = t => L + t / sMax * pw, Y = mm => B - (mm - 1) / (mMax - 1) * ph;
+  c.font = '700 11px "Fira Sans", sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle'; c.lineWidth = 1;
+  const passoM = mMax > 30 ? 10 : mMax > 12 ? 5 : mMax > 5 ? 2 : mMax > 3 ? 1 : 0.5;
+  for (let g = 1 + passoM; g < mMax; g += passoM) { c.strokeStyle = 'rgba(255,244,218,.12)'; c.beginPath(); c.moveTo(L, Y(g)); c.lineTo(W - R, Y(g)); c.stroke(); c.fillStyle = 'rgba(255,244,218,.55)'; c.fillText(fmt.mult(g).replace(',00', ''), L - 6, Y(g)); }
+  c.textAlign = 'center'; c.textBaseline = 'top'; const passoS = sMax > 60 ? 20 : sMax > 30 ? 10 : sMax > 15 ? 5 : 2;
+  for (let g = passoS; g < sMax; g += passoS) { c.fillStyle = 'rgba(255,244,218,.5)'; c.fillText(g + 's', X(g), B + 7); }
+  c.strokeStyle = 'rgba(255,244,218,.4)'; c.lineWidth = 2; c.beginPath(); c.moveTo(L, T); c.lineTo(L, B); c.lineTo(W - R, B); c.stroke();
+  const explodiu = r && r.fim && r.perdeu && !fantasma, cor = explodiu ? '#F0432F' : (r && r.fim && !r.perdeu ? '#12B886' : '#FFB81F');
+  let px = X(0), py = Y(1), ang = -0.35;
+  if (fase === 'voo' || fase === 'fim') {
+    const n = 90; c.beginPath(); c.moveTo(X(0), Y(1));
+    for (let i = 1; i <= n; i++) { const t = s * i / n; c.lineTo(X(t), Y(multEm(t))); }
+    px = X(s); py = Y(m); c.lineTo(px, py);
+    const area = c.createLinearGradient(0, py, 0, B); area.addColorStop(0, cor + '55'); area.addColorStop(1, cor + '00');
+    c.save(); c.lineTo(px, B); c.lineTo(X(0), B); c.closePath(); c.fillStyle = area; c.fill(); c.restore();
+    c.beginPath(); c.moveTo(X(0), Y(1)); for (let i = 1; i <= n; i++) { const t = s * i / n; c.lineTo(X(t), Y(multEm(t))); }
+    c.strokeStyle = cor; c.lineWidth = 5; c.lineCap = 'round'; c.stroke();
+    const d1 = Y(multEm(s + 0.05)) - py, d0 = X(s + 0.05) - px; ang = Math.atan2(d1, d0);
+  }
+  if (r && r.saiuEm && !fantasma === false) { /* marca no gráfico onde o jogador saiu */ }
+  if (r && r.saiuS != null) { const sx = X(r.saiuS), sy = Y(multEm(r.saiuS)); c.beginPath(); c.arc(sx, sy, 7, 0, 7); c.fillStyle = '#12B886'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#0A0C2A'; c.stroke(); }
+  if (!explodiu) nave(c, px, py - (fase === 'espera' || fase === 'contagem' ? 6 : 0), ang, Math.min(1.15, W / 330), fase === 'voo' || fase === 'contagem' ? (0.7 + 0.3 * Math.sin(ag / 60)) * (fase === 'contagem' ? 0.35 : 1) : 0);
+  parts = parts.filter(p => p.v > 0);
+  parts.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.v -= 0.022; c.globalAlpha = Math.max(0, p.v); c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r * p.v + 1, 0, 7); c.fill(); }); c.globalAlpha = 1;
+  if (explodiu && parts.length === 0 && !r.estouro) r.estouro = true;
+  grande.textContent = fase === 'contagem' ? String(Math.max(1, Math.ceil(-(Date.now() - r.t0) / 600))) : fmt.mult(Math.max(1, m));
+  grande.className = 'fg-mult' + (explodiu ? ' ruim' : r && r.fim && !r.perdeu ? ' bom' : fase === 'contagem' ? ' conta' : '');
+}
+function estourar(x, y) { for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 4.5; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, r: 3 + Math.random() * 5, v: 1, c: ['#FFB81F', '#FF7A1A', '#F0432F', '#FFF4DA'][i % 4] }); } }
+
+/* ----- fluxo ----- */
+function laco(agora) {
+  quadroId = 0;
+  const r = rodada;
+  if (fantasma) { fantasma.s += 0.055 * 3; if (fantasma.s >= fantasma.fim) { fantasma = null; } }
+  if (r && !r.fim) {
+    const s = (Date.now() - r.t0) / 1000;
+    if (s >= 0) {
+      const m = multEm(s);
+      if (r.alvo && r.alvo <= r.crash && m >= r.alvo) retirar(r.alvo, tempoDe(r.alvo));
+      else if (m >= r.crash) explodir(s);
+      else {
+        /* a tensão e o som sobem com o multiplicador que está na tela, nunca com o ponto em que o foguete vai explodir */
+        UI.tensao(m >= 12 ? 3 : m >= 5 ? 2 : m >= 2 ? 1 : 0);
+        if (Math.floor(s * 4) !== r.tick) { r.tick = Math.floor(s * 4); Som.tocar('tick', Math.min(30, Math.floor(m * 3))); Som.nota(150 + Math.min(m, 40) * 22, 0.1, { tipo: 'sawtooth', vol: 0.025 }); }
+      }
+    } else if (Math.ceil(-s / 0.6) !== r.cont) { r.cont = Math.ceil(-s / 0.6); Som.tocar('clique'); }
+  }
+  quadro(agora); atualizar(true);
+  if ((r && (!r.fim || fantasma)) || parts.length || (r && r.fim && r.perdeu && !r.estouro)) quadroId = requestAnimationFrame(laco);
+}
+const cicla = () => { if (!quadroId) quadroId = requestAnimationFrame(laco); };
+
+function decolar() {
+  if (voando()) return;
+  const ap = aposta.valor(), crash = SORT.foguete(RTP), alvo = alvoAuto ? clamp(alvoVal, 1.01, 1000) : null, t0 = Date.now() + ESPERA;
+  const fimEm = t0 + Math.round(tempoDe(crash) * 1000), pgFim = alvo && alvo <= crash ? pagar(ap, alvo) : 0;
+  const id = Eco.apostar('foguete', ap, { crash, t0, alvo, fimEm, pgFim });
+  if (!id) return;
+  fantasma = null; parts = [];
+  rodada = { id, ap, crash, t0, alvo, fim: false, tick: -1, cont: 99 };
+  status.textContent = alvo ? `Decolando… retira sozinho em ${fmt.mult(alvo)}.` : 'Decolando… toque em Retirar na hora certa.'; atualizar(); cicla();
+}
+function retirar(m, s) {
+  const r = rodada; if (!r || r.fim) return;
+  UI.tensao(0); m = Math.floor(m * 100) / 100; r.fim = true; r.perdeu = false; r.saiuS = s; r.sFim = s; r.mFim = m;
+  const pg = pagar(r.ap, m); Eco.decidir(r.id, pg, { saiu: m, crash: r.crash }); const res = Eco.encerrar(r.id);
+  fantasma = P.reduzMovimento() ? null : { s, fim: tempoDe(r.crash) };
+  ultimos.unshift(r.crash); ultimos = ultimos.slice(0, 12); pintarHistorico();
+  status.textContent = `Você saiu em ${fmt.mult(m)} e ganhou ${fmt.moedas(res.lucro)} moedas. O foguete explodiria em ${fmt.mult(r.crash)}.`;
+  UI.celebrar(res, palco); UI.carimbo(palco, '+' + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', fmt.mult(m)); atualizar(); cicla();
+}
+function explodir(s) {
+  const r = rodada; if (!r || r.fim) return;
+  UI.tensao(0); r.fim = true; r.perdeu = true; r.sFim = tempoDe(r.crash); r.mFim = r.crash; r.estouro = false;
+  const ph = cv.getBoundingClientRect(); void ph; estourar(W * 0.5, H * 0.45);
+  Eco.decidir(r.id, 0, { crash: r.crash }); const res = Eco.encerrar(r.id);
+  ultimos.unshift(r.crash); ultimos = ultimos.slice(0, 12); pintarHistorico();
+  status.textContent = `O foguete explodiu em ${fmt.mult(r.crash)}. A aposta se perdeu.`; Som.tocar('explosao'); Som.vibrar([90, 40, 140]); UI.tremer(palco, 3); UI.clarao('#FF8A3D', 420);
+  UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', `Explodiu em ${fmt.mult(r.crash)}`); UI.celebrar(res, palco); atualizar(); cicla();
+}
+function acaoPrincipal() {
+  if (!voando()) { decolar(); return; }
+  const r = rodada, s = (Date.now() - r.t0) / 1000;
+  if (s < 0) return; // ainda na contagem
+  if (multEm(s) >= r.crash) { explodir(s); return; }
+  retirar(multEm(s), s);
+}
+function pintarHistorico() { historico.replaceChildren(...ultimos.map(m => h('span', { class: 'bolinha ' + (m < 2 ? 's1' : m < 10 ? 's3' : 's2'), role: 'listitem', title: 'Explodiu em ' + fmt.mult(m) }, fmt.mult(m).replace(',00', '')))); }
+
+function atualizar(leve) {
+  const r = rodada, ativa = voando(), s = r ? (Date.now() - r.t0) / 1000 : 0, contagem = ativa && s < 0;
+  if (!leve) {
+    aposta.travar(ativa); campoAlvo.disabled = ativa; interruptor.disabled = ativa;
+    interruptor.setAttribute('aria-pressed', String(alvoAuto)); campoAlvo.value = fmt.mult(alvoVal).replace('×', '') + '×';
+    $$('button', chipsAlvo).forEach(b => { b.disabled = ativa; b.setAttribute('aria-pressed', String(alvoAuto && Math.abs(Number(b.dataset.v) - alvoVal) < 0.005)); });
+  }
+  let rot = `Decolar · ${fmt.moedas(aposta.valor())}`, cls = 'verde', desab = false;
+  if (ativa) { if (contagem) { rot = 'Decolando…'; cls = 'papel'; desab = true; } else { rot = `Retirar ${fmt.moedas(pagar(r.ap, Math.floor(multEm(s) * 100) / 100))}`; cls = 'mostarda'; } }
+  if (btnPrincipal.textContent !== rot) btnPrincipal.textContent = rot;
+  const nova = `btn btn--${cls} btn--grande btn--cheio`; if (btnPrincipal.className !== nova) btnPrincipal.className = nova; btnPrincipal.disabled = desab;
+}
+aposta.aoMudar(() => atualizar());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) cicla(); });
+
+/* retoma um voo que ficou aberto */
+const aberta = P.retomar('foguete')[0];
+if (aberta && aberta.info && aberta.info.crash) {
+  const i = aberta.info;
+  if (Date.now() >= i.fimEm) { Eco.decidir(aberta.id, i.pgFim || 0); const res = Eco.encerrar(aberta.id); ultimos.unshift(i.crash); pintarHistorico(); status.textContent = res.pg > 0 ? `Enquanto você estava fora, o foguete foi retirado sozinho em ${fmt.mult(i.alvo)} e voltaram ${fmt.moedas(res.pg)} moedas.` : `O foguete explodiu em ${fmt.mult(i.crash)} enquanto você estava fora.`; }
+  else { rodada = { id: aberta.id, ap: aberta.ap, crash: i.crash, t0: i.t0, alvo: i.alvo, fim: false, tick: -1, cont: 99 }; aposta.definir(aberta.ap); if (i.alvo) { alvoAuto = true; alvoVal = i.alvo; } status.textContent = 'Seu voo continua. Toque em Retirar na hora certa.'; cicla(); }
+}
+atualizar();
+if (window.ResizeObserver) new ResizeObserver(() => medir()).observe(palcoCv); else window.addEventListener('resize', medir);
+medir();
+
+})();
+</script>
+</body>
+</html>

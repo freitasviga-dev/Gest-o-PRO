@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Corrida · Parque Sorte Certa</title>
+<meta name="description" content="Escolha o corredor e torça na reta final.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'corrida' })) return;
+const RTP = rtpDe('corrida'), COR = MAT.CORRIDA, PAGS = COR.map((c, i) => MAT.corridaPag(i, RTP));
+let escolha = 0, correndo = false, ultimos = [];
+
+const pistas = COR.map((c, i) => { const bicho = h('div', { class: 'cor-bicho', style: { '--c': c.cor } }, h('b', null, String(i + 1))); const pista = h('div', { class: 'cor-pista' }, h('span', { class: 'cor-nome' }, c.nome), bicho); return { pista, bicho }; });
+const chegada = h('i', { class: 'cor-chegada', 'aria-hidden': 'true' });
+const arena = h('div', { class: 'cor-arena', role: 'img', 'aria-label': 'Pista de corrida com seis corredores' }, pistas.map(p => p.pista), chegada);
+const resultadoEl = h('div', { class: 'cor-podio', 'aria-live': 'polite' }, 'Escolha o seu corredor.');
+const opcoes = COR.map((c, i) => h('button', { type: 'button', class: 'cor-opcao', 'data-i': i, style: { '--c': c.cor }, 'aria-pressed': String(i === escolha), onclick: () => { if (!correndo) { escolha = i; Som.tocar('clique'); atualizar(); } } }, h('i', { class: 'cor-pino' }, String(i + 1)), h('b', null, c.nome), h('span', null, multC(PAGS[i])), h('small', null, fmt.pct(c.p * 100, 0))));
+const historico = h('div', { class: 'historico-bolas h-res', role: 'list', 'aria-label': 'Últimos vencedores' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: largar });
+const { palco, aposta } = P.montarJogo('corrida', { palco: [arena, resultadoEl, h('div', { class: 'cor-opcoes', role: 'group', 'aria-label': 'Escolha o corredor' }, opcoes), historico, status], botoes: [btn], regras: regras() });
+
+function regras() {
+  const lin = COR.map((c, i) => [`${i + 1}. ${c.nome}`, fmt.pct(c.p * 100, 0), multC(PAGS[i])]);
+  return `<div class="estrutura-regras"><p>Seis corredores, cada um com a sua chance de vencer. Escolha o seu: se ele cruzar a linha de chegada em primeiro, você ganha o prêmio dele vezes a aposta. Os mais fortes pagam menos, os mais difíceis pagam mais.</p>
+  ${P.tabelaRegras(['Corredor', 'Chance de vencer', 'Prêmio'], lin)}
+  <h3>A conta</h3><p>O prêmio de cada corredor é ${fmt.pctT(RTP * 100)} dividido pela chance dele. Em média, qualquer escolha devolve ${fmt.pctT(RTP * 100)}.</p>
+  <h3>Sorteio</h3><p>O vencedor é sorteado com o gerador seguro do navegador quando você aperta Largar, junto com a ordem dos outros. A corrida na tela é só encenação do que já foi sorteado: quem lidera no meio do caminho não indica nada.</p></div>`;
+}
+function posicoes(t, tempos, gam) { return tempos.map((T, i) => Math.min(1, Math.pow(Math.min(1, t / T), gam[i]))); }
+async function largar() {
+  if (correndo) return;
+  const ap = aposta.valor(), s = SORT.corrida(), venceu = s.vencedor === escolha, mult = venceu ? PAGS[escolha] : 0, pg = pagar(ap, mult);
+  const id = Eco.apostar('corrida', ap, { escolha });
+  if (!id) return;
+  Eco.decidir(id, pg, { vencedor: s.vencedor, ordem: s.ordem, escolha, mult });
+  correndo = true; atualizar(); status.textContent = 'Preparar… já!'; resultadoEl.textContent = '…'; pistas.forEach(p => p.pista.classList.remove('venc'));
+  const base = P.reduzMovimento() ? 0 : 5200, tempos = new Array(COR.length), gam = COR.map(() => 0.8 + P.rand() * 0.5);
+  s.ordem.forEach((corr, lugar) => { tempos[corr] = base * (1 + lugar * 0.045) + (P.rand() * 0.02) * base; });
+  Som.tambor(1.0, true); await esperar(900);
+  if (base) {
+    const t0 = performance.now(); let ult = 0;
+    while (true) {
+      const t = performance.now() - t0, pos = posicoes(t, tempos, gam), lider = Math.max(...pos);
+      pistas.forEach((p, i) => p.bicho.style.left = `calc(${(pos[i] * 100).toFixed(2)}% - ${(pos[i] * 34).toFixed(1)}px)`);
+      if (t - ult > 140) { ult = t; Som.risca(lider); }
+      UI.tensao(lider > 0.78 ? 2 : lider > 0.55 ? 1 : 0);
+      if (t > Math.max(...tempos)) break; await esperar(30);
+    }
+  } else pistas.forEach((p, i) => { p.bicho.style.left = `calc(100% - 34px)`; });
+  UI.tensao(0); Som.tocar('clack');
+  const res = Eco.encerrar(id); correndo = false;
+  pistas[s.vencedor].pista.classList.add('venc');
+  resultadoEl.textContent = `1º ${COR[s.ordem[0]].nome} · 2º ${COR[s.ordem[1]].nome} · 3º ${COR[s.ordem[2]].nome}`;
+  ultimos.unshift(s.vencedor); ultimos = ultimos.slice(0, 12);
+  historico.replaceChildren(...ultimos.map(v => h('span', { class: 'bolinha', role: 'listitem', style: { background: COR[v].cor, color: '#fff' }, title: COR[v].nome }, String(v + 1))));
+  status.textContent = venceu ? `${COR[s.vencedor].nome} venceu! Você ganhou ${fmt.moedas(res.lucro)} moedas.` : `${COR[s.vencedor].nome} venceu. O seu ${COR[escolha].nome} chegou em ${s.ordem.indexOf(escolha) + 1}º.`;
+  UI.celebrar(res, palco); atualizar();
+}
+function atualizar() {
+  $$('.cor-opcao', palco).forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.i) === escolha)); b.disabled = correndo; });
+  aposta.travar(correndo); btn.textContent = correndo ? 'Correndo…' : `Largar · ${fmt.moedas(aposta.valor())} no ${COR[escolha].nome}`; btn.disabled = correndo;
+}
+aposta.aoMudar(atualizar);
+P.retomar('corrida');
+status.textContent = 'Escolha o corredor e aperte Largar.';
+atualizar();
+
+})();
+</script>
+</body>
+</html>

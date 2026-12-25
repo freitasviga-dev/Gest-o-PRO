@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Torre · Parque Sorte Certa</title>
+<meta name="description" content="Suba andar por andar sem pisar na armadilha.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC, $$ } = P;
+if (!P.iniciar({ jogo: 'torre' })) return;
+const RTP = rtpDe('torre'), NIV = MAT.TORRE_NIVEIS, ORDEM = ['facil', 'medio', 'dificil', 'extremo'];
+let nivel = 'medio', rodada = null, ocupado = false;
+
+const andaresEl = h('b'), multEl = h('b'), retEl = h('b');
+const torre = h('div', { class: 'torre', role: 'group', 'aria-label': 'Torre' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Escolha a dificuldade e comece a subir.');
+const segNivel = h('div', { class: 'seg seg--roxo', role: 'group', 'aria-label': 'Dificuldade' }, ORDEM.map(k => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === nivel), onclick: () => { if (!rodada || rodada.fim) { nivel = k; Som.tocar('clique'); rodada = null; montarTorre(); atualizar(); } } }, NIV[k].nome)));
+const dica = h('p', { class: 'dica' });
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+const { palco, aposta } = P.montarJogo('torre', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Andares', andaresEl), numeroEl('Multiplicador', multEl), numeroEl('Retirada', retEl)), torre, status],
+  opcoes: [h('div', null, h('div', { class: 'rotulo-campo' }, 'Dificuldade'), segNivel), dica], botoes: [btn], regras: regras()
+});
+
+function regras() {
+  const lin = ORDEM.map(k => { const t = NIV[k]; return [t.nome, `${t.n} casas, ${t.k} ${t.k === 1 ? 'armadilha' : 'armadilhas'}`, t.andares, fmt.pct(MAT.torreP(k) * 100, 1), multC(MAT.torreMult(k, 1, RTP))]; });
+  return `<div class="estrutura-regras"><p>A torre tem vários andares. Em cada andar você escolhe uma casa. Se ela estiver livre, você sobe e o multiplicador cresce; se tiver armadilha, a aposta se perde. Você pode retirar o prêmio depois de qualquer andar vencido. Chegando ao topo, o prêmio máximo é pago sozinho.</p>
+  ${P.tabelaRegras(['Dificuldade', 'Andar', 'Andares', 'Chance de passar', 'Prêmio do 1º andar'], lin)}
+  <h3>A conta</h3><p>O prêmio depois de f andares é ${fmt.pctT(RTP * 100)} dividido pela chance de passar por todos eles. Por isso o retorno médio é ${fmt.pctT(RTP * 100)}, em qualquer dificuldade e em qualquer ponto em que você pare.</p>
+  <h3>Sorteio</h3><p>As armadilhas de todos os andares são sorteadas com o gerador seguro do navegador quando você começa. Quando a rodada termina, a torre inteira é mostrada, para você conferir que nada mudou durante o jogo.</p></div>`;
+}
+
+const total = () => NIV[nivel].andares;
+const multAgora = () => MAT.torreMult(nivel, rodada ? rodada.andar : 0, RTP);
+function montarTorre() {
+  const t = NIV[nivel], linhas = [];
+  for (let a = t.andares - 1; a >= 0; a--) {
+    const casas = Array.from({ length: t.n }, (_, i) => h('button', { type: 'button', class: 'torre-casa', 'data-a': a, 'data-i': i, 'aria-label': `Andar ${a + 1}, casa ${i + 1}`, disabled: true, onclick: () => escolher(a, i) }, h('span', { 'aria-hidden': 'true' }, '')));
+    linhas.push(h('div', { class: 'torre-andar', 'data-a': a }, h('span', { class: 'torre-mult' }, multC(MAT.torreMult(nivel, a + 1, RTP))), h('div', { class: 'torre-casas', style: { '--n': t.n } }, casas)));
+  }
+  torre.replaceChildren(h('div', { class: 'torre-topo', 'aria-hidden': 'true' }, '🏁'), ...linhas);
+  torre.scrollTop = torre.scrollHeight;
+}
+function linha(a) { return torre.querySelector(`.torre-andar[data-a="${a}"]`); }
+function marcarAtual() {
+  $$('.torre-andar', torre).forEach(el => {
+    const a = Number(el.dataset.a), atual = rodada && !rodada.fim && a === rodada.andar;
+    el.classList.toggle('atual', !!atual); el.classList.toggle('feito', !!(rodada && a < rodada.andar));
+    $$('button', el).forEach(b => { b.disabled = !atual || ocupado; });
+  });
+  const el = rodada && !rodada.fim ? linha(rodada.andar) : null;
+  if (el) torre.scrollTo({ top: Math.max(0, el.offsetTop - torre.clientHeight / 2 + el.offsetHeight / 2), behavior: P.reduzMovimento() ? 'auto' : 'smooth' });
+}
+function revelar(lay, ate) {
+  lay.forEach((arm, a) => { const el = linha(a); if (!el) return; $$('button', el).forEach((b, i) => { b.classList.add('rev'); const trap = arm.includes(i); if (trap) { b.classList.add('armadilha'); b.firstChild.textContent = '💥'; } else if (a < ate && b.classList.contains('escolhida')) b.firstChild.textContent = '✓'; }); });
+}
+
+function comecar() {
+  const ap = aposta.valor(), layout = SORT.torre(nivel), id = Eco.apostar('torre', ap, { nivel, layout, andar: 0 });
+  if (!id) return;
+  rodada = { id, ap, nivel, layout, andar: 0, fim: false }; montarTorre(); Som.tocar('clique');
+  status.textContent = 'Escolha uma casa do primeiro andar.'; atualizar(); marcarAtual();
+}
+async function escolher(a, i) {
+  if (!rodada || rodada.fim || ocupado || a !== rodada.andar) return;
+  const arm = rodada.layout[a], trap = arm.includes(i), btnEl = linha(a).querySelector(`button[data-i="${i}"]`);
+  /* o resultado do andar é gravado antes da animação */
+  if (trap) Eco.decidir(rodada.id, 0, { nivel, layout: rodada.layout, andar: a }); else Eco.info(rodada.id, { andar: a + 1 });
+  ocupado = true; btnEl.classList.add('escolhida'); marcarAtual(); atualizar();
+  UI.tensao(!trap && a >= total() - 3 ? 2 : a >= 3 ? 1 : 0); Som.tocar('tick', 6); await esperar(380); UI.tensao(0);
+  if (trap) {
+    rodada.fim = true; rodada.perdeu = true; ocupado = false; btnEl.firstChild.textContent = '💥'; revelar(rodada.layout, a);
+    const res = Eco.encerrar(rodada.id); Som.tocar('bomba'); Som.vibrar([90, 40, 140]); UI.tremer(palco, 2); UI.clarao('#FF6A4D', 380);
+    status.textContent = 'Armadilha! A aposta se perdeu. Veja onde elas estavam.'; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', `Andar ${a + 1}`); UI.celebrar(res, palco); atualizar(); marcarAtual(); return;
+  }
+  btnEl.firstChild.textContent = '✓'; rodada.andar = a + 1; Som.tocar('gema', rodada.andar); Som.vibrar(14); UI.flutuar(btnEl, multC(multAgora()), 'ganha');
+  ocupado = false;
+  if (rodada.andar >= total()) { status.textContent = 'Você chegou ao topo!'; await esperar(450); retirar(true); return; }
+  status.textContent = `Andar ${rodada.andar} vencido. Suba mais ou retire.`; atualizar(); marcarAtual();
+}
+function retirar(topo) {
+  if (!rodada || rodada.fim || !rodada.andar || ocupado) return;
+  const m = multAgora(), pg = pagar(rodada.ap, m); rodada.fim = true;
+  Eco.decidir(rodada.id, pg, { nivel, layout: rodada.layout, andar: rodada.andar }); const res = Eco.encerrar(rodada.id);
+  revelar(rodada.layout, rodada.andar);
+  status.textContent = topo ? `Topo da torre! Prêmio máximo: ${fmt.moedas(pg)} moedas.` : `Você retirou ${fmt.moedas(pg)} moedas.`;
+  UI.celebrar(res, palco); atualizar(); marcarAtual();
+}
+function acaoPrincipal() { if (!rodada || rodada.fim) comecar(); else retirar(false); }
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), g = r ? r.andar : 0;
+  andaresEl.textContent = `${g} de ${total()}`;
+  if (r && r.perdeu) { multEl.textContent = '0×'; retEl.textContent = '0'; } else { multEl.textContent = g ? multC(multAgora()) : '1×'; retEl.textContent = g ? fmt.moedas(pagar(r.ap, multAgora())) : '—'; }
+  multEl.parentNode.classList.toggle('ruim', !!(r && r.perdeu)); multEl.parentNode.classList.toggle('bom', !!(r && r.fim && !r.perdeu && g));
+  aposta.travar(ativa); $$('button', segNivel).forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === nivel)); b.disabled = ativa; });
+  const t = NIV[nivel]; dica.textContent = `${t.n} casas por andar, ${t.k} ${t.k === 1 ? 'armadilha' : 'armadilhas'}, ${t.andares} andares. Chance de passar cada andar: ${fmt.pct(MAT.torreP(nivel) * 100, 1)}.`;
+  btn.textContent = !ativa ? `Apostar ${fmt.moedas(aposta.valor())}` : g ? `Retirar ${fmt.moedas(pagar(r.ap, multAgora()))}` : 'Escolha uma casa para subir';
+  btn.className = `btn btn--${ativa && g ? 'mostarda' : ativa ? 'papel' : 'verde'} btn--grande btn--cheio`; btn.disabled = ativa && (!g || ocupado);
+}
+aposta.aoMudar(atualizar);
+const aberta = P.retomar('torre')[0];
+if (aberta && aberta.info && aberta.info.layout && NIV[aberta.info.nivel]) {
+  nivel = aberta.info.nivel; rodada = { id: aberta.id, ap: aberta.ap, nivel, layout: aberta.info.layout, andar: aberta.info.andar || 0, fim: false }; aposta.definir(aberta.ap); montarTorre();
+  for (let a = 0; a < rodada.andar; a++) { const el = linha(a); const lib = rodada.layout[a], i = Array.from({ length: NIV[nivel].n }, (_, k) => k).find(k => !lib.includes(k)); const b = el.querySelector(`button[data-i="${i}"]`); b.classList.add('escolhida'); b.firstChild.textContent = '✓'; }
+  status.textContent = 'Sua rodada continua de onde parou.';
+} else montarTorre();
+atualizar(); marcarAtual();
+
+})();
+</script>
+</body>
+</html>

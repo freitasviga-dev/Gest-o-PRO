@@ -1,127 +1,161 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Gestão PRO — controle financeiro pessoal e de empresas</title>
-  <meta name="description" content="Orçamento diário, contas fixas, dívidas, cartões e empresas num só lugar." />
-  <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <link rel="icon" type="image/png" href="icons/icon-192.png" />
-  <meta name="theme-color" content="#0b0a09" />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="auth.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Parque Sorte Certa</title>
+<meta name="description" content="O parque de jogos grátis com moedas de brincadeira: 35 jogos, duelos e mesas, salas ao vivo, missões e figurinhas.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
 </head>
-<body class="auth">
-  <div id="splash" class="splash now"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, A, Prem, Eco, UI, Som, JOGOS, ORDEM_JOGOS, ORDEM_MESAS, ORDEM_TREINO, ORDEM_SALAS, fmt, ic, on } = P;
+if (!P.iniciar({ pagina: 'inicio' })) return;
+const S = P.estado(), app = document.getElementById('app');
+const NOVOS = ['banqueiro', 'portas', 'vinte', 'ponto', 'oeste', 'cabo'];
+const vagas = id => { const m = JOGOS[id].mesa; return m ? (m.min === m.max ? 'Duelo · 2 pessoas' : `Mesa · ${m.min} a ${m.max}`) : ''; };
+const textoPremio = p => [p.moedas ? fmt.num(p.moedas) + ' moedas' : '', p.bilhetes ? p.bilhetes + (p.bilhetes > 1 ? ' bilhetes' : ' bilhete') : ''].filter(Boolean).join(' + ');
+const barra = pct => h('div', { class: 'barra', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(pct) }, h('i', { style: { '--w': Math.max(0, Math.min(100, pct)) + '%' } }));
 
-  <!-- ===== palco 3D ===== -->
-  <section class="stage" aria-label="Apresentação">
-    <div class="stage-brand"><span class="brand-coin">R$</span><span class="brand-name">Gestão<small>PRO</small></span></div>
+/* letreiro */
+const hero = h('section', { class: 'hero' },
+  h('div', { class: 'letreiro-wrap tilt' }, h('div', { class: 'inclina' },
+    h('div', { class: 'marquise' }, h('h1', null, 'Sorte Certa'), h('span', { class: 'sub' }, 'o parque de jogos grátis')))),
+  h('p', { class: 'hero-texto' }, 'As moedas são de brincadeira e o sorteio é de verdade. Cada barraca mostra na tela quanto devolve aos jogadores.'),
+  A.aviso ? h('p', { class: 'hero-aviso' }, A.aviso) : null);
+app.append(hero);
+UI.inclinar(hero.querySelector('.letreiro-wrap'), { max: 5 });
+UI.lampadas(hero.querySelector('.marquise'));
 
-    <div class="stage-copy">
-      <span class="eyebrow">Controle financeiro inteligente</span>
-      <h1 class="serif">Seu dinheiro,<br /><em class="foil">sob controle.</em></h1>
-      <p class="lead">Um orçamento diário que se ajusta sozinho, contas fixas, dívidas, cartões e suas empresas — tudo num só lugar, direto do seu bolso.</p>
-      <ul class="feat-list">
-        <li><span class="fi" data-icon="target"></span>Quanto você pode gastar hoje, calculado pra você</li>
-        <li><span class="fi" data-icon="calendar"></span>Avisa das contas antes de vencerem</li>
-        <li><span class="fi" data-icon="building"></span>Empresas separadas das contas pessoais</li>
-      </ul>
-    </div>
+/* faixa de XP em dobro (hora dourada, fim de semana, evento) e novidades */
+const avisos = h('div', { class: 'avisos' });
+function renderAvisos() {
+  const fx = Prem.multXp(), ev = Prem.eventoAgora(), novidades = (A.novidades || []).slice().sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 3);
+  const vistas = S.perfil.novidadeVista || '';
+  avisos.replaceChildren(...[
+    fx.f > 1 ? h('div', { class: 'faixa-xp', role: 'status' }, h('span', { class: 'faixa-xp-e', 'aria-hidden': 'true' }, '⚡'), h('div', null, h('b', null, `XP ×${fmt.num(fx.f, fx.f % 1 ? 1 : 0)} agora`), h('small', null, fx.motivos.join(' + ') + '. Aproveite para subir de nível.'))) : null,
+    ...novidades.map(n => { const nova = String(n.data) > vistas; return h('div', { class: 'novidade' + (nova ? ' nova' : '') }, h('span', { class: 'novidade-tag' }, nova ? 'Novo' : 'Novidade'), h('div', null, h('b', null, n.titulo), n.texto ? h('small', null, n.texto) : null)); })].filter(Boolean));
+  if (novidades.length && novidades[0].data && String(novidades[0].data) > vistas) { S.perfil.novidadeVista = String(novidades[0].data); P.salvar(); }
+  void ev;
+}
+renderAvisos();
+app.append(avisos);
 
-    <div class="scene" id="scene" aria-hidden="true">
-      <div class="orbit o1"></div><div class="orbit o2"></div>
-      <div class="coin-hold"><div class="coin-shadow"></div><div class="coin" id="coin"></div></div>
+/* hoje no parque */
+const hoje = h('div', { class: 'hoje', role: 'list', 'aria-label': 'Hoje no parque' });
+function cartao(emoji, cor, titulo, texto, extra, acao) {
+  return h('article', { class: 'cartao bilhete', role: 'listitem' }, h('div', { class: 'cartao-ic', style: { '--cor': cor }, 'aria-hidden': 'true' }, emoji), h('h3', null, titulo), h('p', null, texto), extra, acao);
+}
+const feito = t => h('div', { class: 'feito', html: ic('check') + t });
+function renderHoje() {
+  const cards = [];
+  const st = Prem.presente(), prox = A.presenteDiario[st.idx] || A.presenteDiario[0];
+  const dias = h('div', { class: 'dias', 'aria-hidden': 'true' }, A.presenteDiario.map((_, i) => h('i', { class: i < (st.pegou ? st.idx + 1 : st.idx) ? 'on' : (i === st.idx && !st.pegou ? 'hoje-i' : '') })));
+  cards.push(cartao('🎁', 'var(--rosa)', 'Presente', st.pegou ? `Pego! Sequência de ${st.seq} ${st.seq === 1 ? 'dia' : 'dias'}. Amanhã tem mais.` : `Dia ${st.idx + 1} de 7: ${textoPremio(prox)}.${st.escudo ? ' O escudo salva sua sequência.' : ''}`, dias,
+    st.pegou ? feito('Pego hoje') : h('button', { class: 'btn btn--verde btn--pequeno', type: 'button', onclick: () => {
+      const pr = Prem.pegarPresente(); if (!pr) return; Som.tocar('grande'); UI.confete({ qtd: 60, moedas: true }); UI.toast('Presente do dia: +' + textoPremio(pr) + '.', 'moeda');
+      if (pr.marco) UI.toast(`${pr.marco.n} dias seguidos! +${Prem.txtRec(pr.marco.rec)}.`, 'conquista'); } }, 'Pegar presente')));
+  const M = Prem.missoes(), todas = [].concat(M.diarias, M.semanais), feitas = M.diarias.filter(x => x.item.res).length, prontas = todas.filter(x => x.pronta).length + (M.bauDia.pronto ? 1 : 0) + (M.bauSem.pronto ? 1 : 0);
+  const media = M.diarias.reduce((s, x) => s + (x.item.res ? 100 : x.pct), 0) / M.diarias.length;
+  cards.push(cartao('📋', 'var(--jade)', 'Missões', prontas ? `${prontas} ${prontas > 1 ? 'prêmios prontos' : 'prêmio pronto'} para pegar.` : `${feitas} de ${M.diarias.length} do dia resgatadas. Tem semanais e mensais também.`, barra(media),
+    h('a', { class: 'btn ' + (prontas ? 'btn--verde' : 'btn--papel') + ' btn--pequeno', href: 'premios.html#missoes' }, prontas ? 'Pegar prêmios' : 'Ver missões')));
+  const c = Prem.cadeia();
+  if (!c.feito) cards.push(cartao('🧭', 'var(--ceu)', 'Roteiro do Parque', `Passo ${c.i + 1} de ${c.total}: ${c.texto}.`, barra(c.pct),
+    h('a', { class: 'btn ' + (c.pronta ? 'btn--verde' : 'btn--papel') + ' btn--pequeno', href: 'premios.html#missoes' }, c.pronta ? 'Pegar prêmio' : 'Continuar')));
+  const pp = Prem.passaporte(), pxt = pp.tiers.find(t => !t.pego);
+  cards.push(cartao('📔', 'var(--roxo)', 'Passaporte', pxt ? `${pp.total} ${pp.total === 1 ? 'selo' : 'selos'} hoje. Com ${pxt.n} você ganha ${Prem.txtRec(pxt.rec)}.` : `${pp.total} selos hoje. Todos os prêmios pegos!`, barra(pxt ? pp.total / pxt.n * 100 : 100),
+    h('a', { class: 'btn btn--papel btn--pequeno', href: 'premios.html#missoes' }, 'Ver selos')));
+  const jd = Prem.jogoDoDia();
+  cards.push(cartao(JOGOS[jd].emoji, 'var(--mostarda)', 'Jogo do dia', `${JOGOS[jd].nome} rende 50% a mais de XP hoje.`, null, h('a', { class: 'btn btn--mostarda btn--pequeno', href: jd + '.html' }, 'Jogar agora')));
+  const cf = Prem.cofre();
+  cards.push(cartao('🐷', 'var(--rosa)', 'Cofrinho', cf.pronto ? `Já juntou ${fmt.num(cf.moedas)} moedas${cf.cheio ? ' (cheio!)' : ''}.` : `Junta moedas enquanto você está fora. Pronto com ${fmt.num(A.cofre.minimo)}.`, barra(cf.moedas / cf.maximo * 100),
+    h('button', { class: 'btn btn--pequeno ' + (cf.pronto ? 'btn--verde' : 'btn--papel'), type: 'button', disabled: !cf.pronto, onclick: () => { const n = Prem.pegarCofre(); if (n) { Som.tocar('moeda'); UI.confete({ qtd: 30, moedas: true }); UI.toast(`Cofrinho: +${fmt.num(n)} moedas.`, 'moeda'); } } }, cf.pronto ? 'Pegar' : 'Enchendo…')));
+  const roda = Prem.rodaDisponivel();
+  cards.push(cartao('🎡', 'var(--mostarda)', 'Roda', roda ? 'Um giro grátis por dia, de 50 até 1.000 moedas.' : 'Você já girou hoje. A roda gira de novo amanhã.', null,
+    roda ? h('a', { class: 'btn btn--mostarda btn--pequeno', href: 'premios.html#roda' }, 'Girar a roda') : feito('Girou hoje')));
+  const d = Prem.desafio();
+  cards.push(cartao('🧩', 'var(--ceu)', 'Desafio', d.feito ? `Você abriu ${d.gemas} ${d.gemas === 1 ? 'gema' : 'gemas'} e ganhou ${fmt.num(d.premio)} moedas. Tabuleiro novo amanhã.` : 'O mesmo tabuleiro de Mines para todo mundo, sem gastar moedas.', null,
+    d.feito ? feito('Concluído hoje') : h('a', { class: 'btn btn--ceu btn--pequeno', href: 'mines.html?desafio=1' }, 'Jogar o desafio')));
+  hoje.replaceChildren(...cards);
+}
+renderHoje();
+['presente', 'roda', 'missao', 'desafio', 'externo', 'cofre', 'passaporte', 'rodada'].forEach(ev => on(ev, renderHoje));
+app.append(h('section', { class: 'secao' }, h('h2', null, 'Hoje no parque'), hoje));
 
-      <div class="glass g1"><div class="glass-in">
-        <span class="eyebrow">Hoje você pode gastar</span><b class="g-big">R$ 84,20</b>
-        <div class="g-bar"><i style="width:62%"></i></div><small>Ainda sobram R$ 52,10 do dia</small></div></div>
+/* instalar o app */
+if (!P.instalado() && !S.perfil.instalou) {
+  app.append(h('section', { class: 'secao' }, h('div', { class: 'instalar-faixa placa' }, h('div', { class: 'instalar-e', 'aria-hidden': 'true' }, '📱'),
+    h('div', { class: 'instalar-txt' }, h('h2', null, 'Leve o parque no bolso'), h('p', null, `Instale o app e ganhe ${fmt.num(A.instalar.moedas)} moedas, ${A.instalar.bilhetes} bilhetes e um avatar. Abre em tela cheia e funciona até sem internet.`)),
+    h('button', { class: 'btn btn--mostarda', type: 'button', onclick: P.instalar }, h('span', { html: ic('baixar') }), 'Instalar'))));
+}
 
-      <div class="glass g2"><div class="glass-in"><div class="g-row">
-        <div class="g-ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#5ccb9a" stroke-width="5" stroke-linecap="round" stroke-dasharray="92.7 113.1"/></svg><span>82</span></div>
-        <div><b>Saúde financeira</b><small>Ótima este mês</small></div></div></div></div>
+/* barracas */
+function barraca(id, o) {
+  o = o || {};
+  const j = JOGOS[id], rtp = o.treino ? 'Treino grátis' : o.sala ? 'Ao vivo' : o.mesa ? vagas(id) : 'Retorno ' + P.rtpTexto(id), jd = Prem.jogoDoDia() === id;
+  const a = h('a', { class: 'barraca' + (jd ? ' do-dia' : ''), href: o.href || id + '.html', style: { '--cor': j.cor }, 'aria-label': `${j.nome}. ${j.desc}. ${o.treino ? 'Treino grátis, sem aposta.' : o.sala ? 'Sala ao vivo.' : o.mesa ? vagas(id) + ', com robôs ou pessoas.' : 'Retorno de ' + P.rtpTexto(id) + '.'}${jd ? ' Jogo do dia: rende mais XP.' : ''}` },
+    h('span', { class: 'inclina' },
+      jd ? h('span', { class: 'novo dia z3' }, 'Jogo do dia') : (NOVOS.includes(id) || o.sala || o.mesa ? h('span', { class: 'novo z3' }, 'Novo') : null),
+      h('span', { class: 'toldo-caixa z2' }, h('span', { class: 'toldo' })),
+      h('span', { class: 'barraca-corpo' },
+        h('span', { class: 'arte z3', html: P.arte(id) }),
+        h('span', { class: 'barraca-nome' }, j.nome),
+        h('span', { class: 'barraca-desc' }, j.desc),
+        h('span', { class: 'barraca-rtp' }, rtp),
+        h('span', { class: 'brilho' }))));
+  UI.inclinar(a, { max: 8 });
+  return a;
+}
+const grade = h('div', { class: 'barracas' }); ORDEM_JOGOS.forEach(id => grade.append(barraca(id)));
+app.append(h('section', { class: 'secao' }, h('h2', null, 'As barracas'), h('p', { class: 'secao-sub' }, 'O retorno é a parte das moedas apostadas que volta aos jogadores, em média. Está calculado nas mesmas contas que o jogo usa. Apostas muito altas pagam uma taxa de mesa, que aparece antes de você confirmar.'), grade));
 
-      <div class="glass g3"><div class="glass-in"><div class="g-row">
-        <div class="g-date"><b>12</b><small>dez</small></div>
-        <div><b>Conta de luz</b><small>vence em 3 dias</small></div><span class="g-pay">Paguei ✓</span></div></div></div>
+const mesas = h('div', { class: 'barracas' }); ORDEM_MESAS.forEach(id => mesas.append(barraca(id, { mesa: true })));
+app.append(h('section', { class: 'secao' }, h('h2', null, 'Duelos e mesas'), h('p', { class: 'secao-sub' }, 'Jogue contra outras pessoas ou, se não tiver ninguém, contra robôs (sempre marcados com 🤖). Você escolhe a categoria e o valor na hora; as maiores só abrem em níveis mais altos. O pote já desconta a taxa da mesa.'), mesas));
 
-      <div class="glass g4"><div class="glass-in">
-        <span class="eyebrow">Reserva de emergência</span><b class="g-big" style="font-size:1.25rem">38%</b>
-        <div class="g-bar"><i style="width:38%"></i></div><small>Meta: 6 meses de gastos</small></div></div>
-    </div>
+const treino = h('div', { class: 'barracas' }); ORDEM_TREINO.forEach(id => treino.append(barraca(id, { treino: true })));
+app.append(h('section', { class: 'secao' }, h('h2', null, 'Treino grátis'), h('p', { class: 'secao-sub' }, `Jogos de habilidade, sem aposta. Rendem XP e até ${Prem.TREINO_LIM.porRodada} moedas por rodada (${Prem.TREINO_LIM.porDia} por dia). Ótimos para quando as moedas acabam.`), treino));
 
-    <div class="stage-foot"><span data-icon="shield" data-size="16"></span> Seus dados ficam só na sua conta. O app nunca pede número de cartão.</div>
-  </section>
+const salas = h('div', { class: 'barracas' }); ORDEM_SALAS.forEach(id => salas.append(barraca(id, { sala: true, href: 'salas.html#' + id })));
+app.append(h('section', { class: 'secao' }, h('h2', null, 'Ao vivo'), h('p', { class: 'secao-sub' }, 'Todo mundo na mesma rodada, ao mesmo tempo. O resultado sai igual para todos os jogadores.'), salas));
 
-  <!-- ===== formulário ===== -->
-  <main class="auth-side">
-    <div class="auth-card" id="auth-card">
-      <div class="auth-tabs" id="tabs" data-tab="in" role="tablist">
-        <button type="button" role="tab" id="tab-in" class="active" data-tab="in" aria-selected="true">Entrar</button>
-        <button type="button" role="tab" id="tab-up" data-tab="up" aria-selected="false">Criar conta</button>
-      </div>
+/* últimas rodadas */
+const ult = h('section', { class: 'secao' });
+function renderUltimas() {
+  const lista = S.hist.slice(-6).reverse();
+  ult.replaceChildren(h('h2', null, 'Suas últimas rodadas'),
+    lista.length ? h('ul', { class: 'ultimas' }, lista.map(r => {
+      const j = JOGOS[r.j], d = r.pg - r.ap - (r.tx || 0), cls = d > 0 ? 'g' : d < 0 ? 'p' : '';
+      return h('li', null, h('span', { class: 'e', 'aria-hidden': 'true' }, j ? j.emoji : '🎲'), h('span', { class: 'j' }, j ? j.nome : r.j), h('span', { class: 'v ' + cls }, (d > 0 ? '+' : d < 0 ? '−' : '') + fmt.moedas(Math.abs(d)) + ' moedas'));
+    })) : h('p', { class: 'lista-vazia' }, 'Nenhuma rodada ainda. Escolha uma barraca e comece.'));
+}
+renderUltimas(); on('rodada', renderUltimas); on('externo', renderUltimas);
+app.append(ult);
 
-      <!-- Entrar -->
-      <section class="panel" id="panel-in" aria-labelledby="tab-in">
-        <h2 class="serif">Bem-vindo de volta</h2>
-        <p class="sub small">Entre para ver como está o seu dia.</p>
-        <form id="form-in" novalidate>
-          <div class="field"><label class="label" for="in-email">E-mail</label>
-            <div class="input-wrap"><input id="in-email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="voce@email.com" required /><span class="lead" data-icon="mail"></span></div></div>
-          <div class="field">
-            <div class="field-row"><label class="label" for="in-pass">Senha</label><button type="button" class="link-btn" id="to-reset">Esqueci a senha</button></div>
-            <div class="input-wrap has-eye"><input id="in-pass" type="password" autocomplete="current-password" placeholder="Sua senha" required /><span class="lead" data-icon="lock"></span><button type="button" class="eye" data-eye="in-pass" aria-label="Mostrar senha"></button></div>
-            <span class="caps-hint" id="in-caps">Caps Lock está ligado</span></div>
-          <label class="switch"><input type="checkbox" id="in-remember" checked /><span class="track"></span><span class="txt">Manter conectado neste aparelho</span></label>
-          <div class="form-msg" id="in-msg" role="alert" aria-live="polite"></div>
-          <button class="btn btn-primary btn-lg btn-block" type="submit" id="in-submit">Entrar</button>
-        </form>
-        <div class="google-area hidden" id="google-area-in"><div class="divider mt-3 mb-3">ou</div><button class="btn btn-lg btn-block google" type="button" data-google><span data-icon="google" data-size="20"></span> Continuar com Google</button></div>
-      </section>
+/* convidar */
+app.append(h('section', { class: 'secao' }, h('div', { class: 'convida placa' },
+  h('h2', null, 'Chame a galera'),
+  h('p', null, 'O parque é grátis e abre no navegador. Mande o link para quem gosta de jogo de sorte.'),
+  h('div', { class: 'acoes' },
+    h('button', { class: 'btn btn--verde', type: 'button', onclick: () => UI.compartilhar({ titulo: A.nomeSite, texto: 'Vem jogar no Parque Sorte Certa! Jogos grátis com moedas de brincadeira.' }) }, h('span', { html: ic('compartilhar') }), 'Compartilhar'),
+    P.instalado() || S.perfil.instalou ? null : h('button', { class: 'btn btn--mostarda', type: 'button', onclick: P.instalar }, h('span', { html: ic('baixar') }), 'Instalar no celular')))));
 
-      <!-- Criar conta -->
-      <section class="panel hidden" id="panel-up" aria-labelledby="tab-up">
-        <h2 class="serif">Crie sua conta</h2>
-        <p class="sub small">Leva menos de um minuto — e é grátis.</p>
-        <form id="form-up" novalidate>
-          <div class="field"><label class="label" for="up-name">Seu nome</label>
-            <div class="input-wrap"><input id="up-name" autocomplete="name" autocapitalize="words" placeholder="Como quer ser chamado?" maxlength="60" required /><span class="lead" data-icon="user"></span></div></div>
-          <div class="field"><label class="label" for="up-email">E-mail</label>
-            <div class="input-wrap"><input id="up-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="voce@email.com" required /><span class="lead" data-icon="mail"></span></div></div>
-          <div class="field"><label class="label" for="up-pass">Senha</label>
-            <div class="input-wrap has-eye"><input id="up-pass" type="password" autocomplete="new-password" placeholder="Pelo menos 6 caracteres" required /><span class="lead" data-icon="lock"></span><button type="button" class="eye" data-eye="up-pass" aria-label="Mostrar senha"></button></div>
-            <div class="meter" id="meter" data-s="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="meter-label" id="meter-label"></div></div>
-          <details class="more-opts" id="more-opts"><summary>Quer já começar com sua renda? <span class="opt faint" style="font-weight:500">(opcional)</span></summary>
-            <div class="inner">
-              <div class="field"><label class="label" for="up-income">Renda mensal</label><div class="money-input"><input id="up-income" data-money /></div></div>
-              <div class="field"><label class="label" for="up-goal">Quanto quer guardar até o fim do mês</label><div class="money-input"><input id="up-goal" data-money /></div></div>
-              <span class="hint">Com isso o painel já calcula quanto você pode gastar por dia. Dá pra mudar depois.</span>
-            </div></details>
-          <div class="form-msg" id="up-msg" role="alert" aria-live="polite"></div>
-          <button class="btn btn-primary btn-lg btn-block" type="submit" id="up-submit">Criar minha conta</button>
-        </form>
-        <div class="google-area hidden" id="google-area-up"><div class="divider mt-3 mb-3">ou</div><button class="btn btn-lg btn-block google" type="button" data-google><span data-icon="google" data-size="20"></span> Criar com Google</button></div>
-      </section>
-
-      <!-- Recuperar senha -->
-      <section class="panel hidden" id="panel-reset" aria-label="Recuperar senha">
-        <h2 class="serif">Recuperar senha</h2>
-        <p class="sub small">Digite seu e-mail e enviaremos um link para criar uma senha nova.</p>
-        <form id="form-reset" novalidate>
-          <div class="field"><label class="label" for="rs-email">E-mail</label>
-            <div class="input-wrap"><input id="rs-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="voce@email.com" required /><span class="lead" data-icon="mail"></span></div></div>
-          <div class="form-msg" id="rs-msg" role="alert" aria-live="polite"></div>
-          <button class="btn btn-primary btn-lg btn-block" type="submit" id="rs-submit">Enviar link</button>
-          <button class="btn btn-ghost btn-block" type="button" id="rs-back">Voltar para entrar</button>
-        </form>
-      </section>
-
-      <p class="auth-note"><span data-icon="lock" data-size="14"></span><span>Só você acessa seus dados · protegido pelo Firebase</span></p>
-    </div>
-  </main>
-
-  <noscript><p style="position:fixed;inset:0;display:grid;place-content:center;background:#0a0908;color:#f4ede1;text-align:center;padding:24px;z-index:1000">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
-  <script type="module" src="auth.js"></script>
+})();
+</script>
 </body>
 </html>

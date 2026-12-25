@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tiro ao Alvo · Parque Sorte Certa</title>
+<meta name="description" content="Treino grátis: acerte o alvo em movimento.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, Eco, UI, Som, fmt, clamp, concluirTreino, cartaoTreino } = P;
+if (!P.iniciar({ jogo: 'alvo' })) return;
+const LIM = P.Prem.TREINO_LIM, TIROS = 10, ANEIS = [[0.2, 10], [0.4, 8], [0.6, 6], [0.8, 4], [1, 2]];
+let fase = 'parado', tiro = 0, total = 0, t0 = 0, par = null, trava = 0, raf = 0, melhor = 0, ult = [];
+
+const alvoEl = h('div', { class: 'alvo-alvo', 'aria-hidden': 'true', html: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#F4F1EA" stroke="#121538" stroke-width="4"/><circle cx="50" cy="50" r="38.4" fill="#F0432F" stroke="#121538" stroke-width="2"/><circle cx="50" cy="50" r="28.8" fill="#F4F1EA" stroke="#121538" stroke-width="2"/><circle cx="50" cy="50" r="19.2" fill="#3FB8E8" stroke="#121538" stroke-width="2"/><circle cx="50" cy="50" r="9.6" fill="#FFB81F" stroke="#121538" stroke-width="2"/></svg>' });
+const arena = h('div', { class: 'alvo-arena', role: 'application', 'aria-label': 'Área de tiro. Toque ou clique quando o alvo passar.', tabindex: '0' }, alvoEl, h('p', { class: 'alvo-dica' }, 'Aperte Começar'));
+const tiroEl = h('b', null, `0 de ${TIROS}`), totalEl = h('b', null, '0'), melhorEl = h('b', null, '—');
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Treino grátis: sem aposta. Acerte o centro do alvo.');
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: comecar }, 'Começar');
+const { palco } = P.montarJogo('alvo', { treino: true, palco: [h('div', { class: 'numeros' }, P.numeroEl('Tiro', tiroEl), P.numeroEl('Pontos', totalEl), P.numeroEl('Seu melhor', melhorEl)), arena, status], botoes: [btn], regras: regras() });
+function regras() {
+  return `<div class="estrutura-regras"><p>O alvo desliza pela área. Você tem ${TIROS} tiros: toque ou clique onde o alvo está. O centro vale 10 pontos, o anel seguinte 8, depois 6, 4 e 2; fora do alvo não vale nada. O alvo fica um pouco mais rápido a cada tiro. Também dá para atirar com a barra de espaço, mas então o tiro sai com um desvio sorteado, porque o teclado não mira.</p>
+  <h3>Pontos e moedas</h3><p>A soma dos ${TIROS} tiros, de 0 a 100, é a sua pontuação. A cada 5 pontos você ganha 1 moeda, até ${LIM.porRodada} por partida e ${LIM.porDia} por dia somando todos os treinos. Uma partida sem nenhum ponto não conta.</p>
+  <p>Treino grátis: não existe aposta, e o resultado depende só da sua mira. Partidas coladas umas nas outras, ou em excesso no mesmo dia, rendem só um pouco de XP.</p></div>`;
+}
+function posicao(t) {
+  const w = arena.clientWidth, hh = arena.clientHeight, d = alvoEl.offsetWidth, v = 1 + tiro * 0.11, s = (t - t0) / 1000 * v;
+  return { x: w / 2 + (w / 2 - d / 2 - 6) * 0.92 * Math.sin(par.fx * s + par.px), y: hh / 2 + (hh / 2 - d / 2 - 6) * 0.9 * Math.sin(par.fy * s + par.py) };
+}
+function quadro(t) {
+  if (fase !== 'jogando') return;
+  const p = posicao(t); alvoEl.style.transform = `translate(${(p.x - alvoEl.offsetWidth / 2).toFixed(1)}px,${(p.y - alvoEl.offsetHeight / 2).toFixed(1)}px)`; raf = requestAnimationFrame(quadro);
+}
+function atualizar() {
+  tiroEl.textContent = `${Math.min(tiro, TIROS)} de ${TIROS}`; totalEl.textContent = String(total); melhorEl.textContent = melhor ? String(melhor) : '—';
+  const jogando = fase === 'jogando'; btn.disabled = jogando; btn.textContent = jogando ? 'Jogando…' : fase === 'fim' ? 'Jogar de novo' : 'Começar';
+}
+function comecar() {
+  if (fase === 'jogando') return; palco.querySelectorAll('.treino-res').forEach(x => x.remove()); arena.querySelectorAll('.alvo-furo').forEach(x => x.remove());
+  tiro = 0; total = 0; ult = []; fase = 'jogando'; par = { fx: 0.9 + P.rand() * 0.4, fy: 1.2 + P.rand() * 0.5, px: P.rand() * 6.28, py: P.rand() * 6.28 }; t0 = performance.now();
+  arena.querySelector('.alvo-dica').hidden = true; status.textContent = 'Atire!'; Som.tocar('clique'); atualizar(); cancelAnimationFrame(raf); raf = requestAnimationFrame(quadro); arena.focus({ preventScroll: true });
+}
+function atirar(cx, cy) {
+  if (fase !== 'jogando' || performance.now() < trava) return;
+  trava = performance.now() + 160;
+  const r = arena.getBoundingClientRect(), a = alvoEl.getBoundingClientRect(), R = a.width / 2, d = Math.hypot(cx - (a.left + R), cy - (a.top + R)) / R;
+  const pts = (ANEIS.find(([lim]) => d <= lim) || [0, 0])[1];
+  tiro++; total += pts; ult.push(pts);
+  const furo = h('i', { class: 'alvo-furo' + (pts ? '' : ' fora'), 'data-p': pts ? '+' + pts : '×', style: { left: (cx - r.left).toFixed(0) + 'px', top: (cy - r.top).toFixed(0) + 'px' } }); arena.append(furo);
+  if (pts >= 8) { Som.tocar('gema', pts === 10 ? 8 : 4); Som.vibrar(20); } else if (pts) Som.tocar('tick', 6); else Som.tocar('perda');
+  status.textContent = pts === 10 ? 'Na mosca! 10 pontos.' : pts ? `${pts} pontos.` : 'Fora do alvo.'; atualizar();
+  if (tiro >= TIROS) fim();
+}
+function fim() {
+  fase = 'fim'; cancelAnimationFrame(raf); const pontos = clamp(total, 0, 100), r = concluirTreino('alvo', pontos, { tiros: ult.slice() });
+  melhor = Math.max(melhor, pontos); status.textContent = r.texto;
+  setTimeout(() => { arena.querySelectorAll('.alvo-furo').forEach(x => x.remove()); arena.after(cartaoTreino(r.pontos, `${ult.filter(x => x === 10).length} na mosca em ${TIROS} tiros`, r.texto)); if (r.res && r.res.moedas) UI.flutuar(arena, '+' + r.res.moedas, 'ganha'); }, 700);
+  arena.querySelector('.alvo-dica').hidden = false; arena.querySelector('.alvo-dica').textContent = 'Fim da partida'; atualizar();
+}
+arena.addEventListener('pointerdown', ev => { if (fase !== 'jogando') return; ev.preventDefault(); atirar(ev.clientX, ev.clientY); });
+arena.addEventListener('keydown', ev => { if (ev.key === ' ' && !ev.repeat && fase === 'jogando') { ev.preventDefault(); const a = alvoEl.getBoundingClientRect(); atirar(a.left + a.width / 2 + (P.rand() - 0.5) * a.width * 1.1, a.top + a.height / 2 + (P.rand() - 0.5) * a.height * 1.1); } });
+atualizar();
+requestAnimationFrame(() => { const w = arena.clientWidth, hh = arena.clientHeight, d = alvoEl.offsetWidth; alvoEl.style.transform = `translate(${((w - d) / 2).toFixed(1)}px,${((hh - d) / 2).toFixed(1)}px)`; });
+
+})();
+</script>
+</body>
+</html>

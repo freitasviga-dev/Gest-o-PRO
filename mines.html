@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mines · Parque Sorte Certa</title>
+<meta name="description" content="Abra casas, junte gemas e retire antes de pisar numa mina.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, A, MAT, SORT, Eco, Prem, UI, Som, fmt, ic, pagar, rtpDe, esperar, $$ } = P;
+if (!P.iniciar({ jogo: 'mines' })) return;
+const S = P.estado(), app = document.getElementById('app');
+const RTP = rtpDe('mines');
+const DESAFIO = /[?&]desafio\b/.test(location.search);
+const OPCOES = [1, 2, 3, 4, 5, 10, 15, 20, 24];
+const FICHA = 1000, TETO = 2000; // desafio: ficha grátis de 10 moedas, prêmio máximo de 2.000
+const GEMA = '<svg class="peca" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 24l9-12h18l9 12z" fill="#A8E0FF" stroke="#121538" stroke-width="3.5" stroke-linejoin="round"/><path d="M14 24h36L32 54z" fill="#2E86F0" stroke="#121538" stroke-width="3.5" stroke-linejoin="round"/><path d="M23 12l5 12 4 30M41 12l-5 12-4 30M28 24l4-12 4 12" fill="none" stroke="#121538" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+const BOMBA = '<svg class="peca" viewBox="0 0 64 64" aria-hidden="true"><circle cx="30" cy="39" r="19" fill="#1E2030" stroke="#121538" stroke-width="3.5"/><path d="M43 25l7-8" stroke="#121538" stroke-width="6" stroke-linecap="round"/><path d="M43 25l7-8" stroke="#FFF4DA" stroke-width="2.4" stroke-linecap="round"/><circle cx="53" cy="13" r="5.5" fill="#FFB81F" stroke="#121538" stroke-width="2.4"/><path d="M53 4v3M61 13h-3M58 7l-2 2" stroke="#FFB81F" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="23" cy="32" rx="5" ry="3.4" fill="#ffffff88" transform="rotate(-35 23 32)"/></svg>';
+
+let minas = 3, rodada = null, modoAuto = false, autoAtivo = false, autoGemas = 3, autoRodadas = 10;
+const mult = g => MAT.minesMult(rodada ? rodada.minas : minas, g, RTP);
+
+/* ----- palco ----- */
+const gemasEl = h('b'), multEl = h('b'), retEl = h('b');
+const status = h('p', { class: 'status', 'aria-live': 'polite' });
+const grade = h('div', { class: 'grade-mines', role: 'group', 'aria-label': 'Tabuleiro de 25 casas' });
+const casas = Array.from({ length: 25 }, (_, i) => {
+  const b = h('button', { class: 'casa', type: 'button', 'aria-label': `Casa ${i + 1}, fechada`, disabled: true, onclick: () => abrir(i) }, h('span', { class: 'casa-face casa-frente' }), h('span', { class: 'casa-face casa-verso' }));
+  grade.append(b); return b;
+});
+const escada = h('div', { class: 'tabela-mult', 'aria-label': 'Multiplicador por gema aberta' });
+const num = (rot, el) => h('div', { class: 'numero' }, h('small', null, rot), el);
+const palco = h('section', { class: 'palco placa', 'aria-label': 'Jogo' }, h('div', { class: 'numeros' }, num('Gemas', gemasEl), num('Multiplicador', multEl), num('Retirada', retEl)), grade, escada, status);
+
+/* ----- controles ----- */
+const controles = h('aside', { class: 'controles' });
+const aposta = DESAFIO ? null : UI.aposta(controles, { jogo: 'mines' });
+const segMinas = h('div', { class: 'seg', role: 'group', 'aria-label': 'Quantidade de minas' }, OPCOES.map(n => h('button', { type: 'button', 'data-n': n, 'aria-pressed': String(n === minas), onclick: () => { if (!travado()) { minas = n; Som.tocar('clique'); atualizar(); } } }, n)));
+const segModo = h('div', { class: 'seg seg--roxo', role: 'group', 'aria-label': 'Modo de jogo' }, [['Manual', false], ['Automático', true]].map(([t, v]) => h('button', { type: 'button', 'aria-pressed': String(v === modoAuto), 'data-v': String(v), onclick: () => { if (autoAtivo) return; modoAuto = v; atualizar(); } }, t)));
+const segAutoGemas = h('div', { class: 'seg seg--verde', role: 'group', 'aria-label': 'Gemas por rodada automática' }, [1, 2, 3, 5, 8].map(n => h('button', { type: 'button', 'data-n': n, 'aria-pressed': String(n === autoGemas), onclick: () => { if (!autoAtivo) { autoGemas = n; atualizar(); } } }, n)));
+const segAutoRod = h('div', { class: 'seg seg--verde', role: 'group', 'aria-label': 'Quantidade de rodadas automáticas' }, [5, 10, 25, 50].map(n => h('button', { type: 'button', 'data-n': n, 'aria-pressed': String(n === autoRodadas), onclick: () => { if (!autoAtivo) { autoRodadas = n; atualizar(); } } }, n)));
+const blocoAuto = h('div', { class: 'bloco-auto', hidden: true }, h('div', null, h('div', { class: 'rotulo-campo' }, 'Gemas por rodada', h('small', null, 'depois retira sozinho')), segAutoGemas), h('div', null, h('div', { class: 'rotulo-campo' }, 'Rodadas'), segAutoRod));
+const btnPrincipal = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: acaoPrincipal });
+const btnAleatoria = h('button', { class: 'btn btn--papel btn--cheio', type: 'button', onclick: () => aleatoria() }, 'Aleatória');
+const painelDesafio = h('div', { class: 'resultado-desafio', hidden: true });
+const bloco = h('section', { class: 'bilhete', 'aria-label': 'Opções da rodada' },
+  DESAFIO ? null : h('div', null, h('div', { class: 'rotulo-campo' }, 'Modo'), segModo),
+  DESAFIO ? null : h('div', null, h('div', { class: 'rotulo-campo' }, 'Minas', h('small', null, 'mais minas, prêmios maiores')), segMinas),
+  DESAFIO ? null : blocoAuto,
+  h('div', { class: 'acoes-jogo' }, btnPrincipal, btnAleatoria), painelDesafio);
+controles.append(bloco);
+const faixaDesafio = DESAFIO ? h('div', { class: 'faixa-desafio' }, h('span', { html: ic('estrela') }), h('span', null, `Desafio do Dia: o mesmo tabuleiro para todos, 3 minas, ficha grátis. Prêmio de até ${fmt.num(TETO)} moedas.`)) : null;
+if (faixaDesafio) app.append(faixaDesafio);
+app.append(h('div', { class: 'jogo-layout' }, palco, controles));
+P.barraSessao(app);
+
+const travado = () => !!(rodada && !rodada.fim) || autoAtivo;
+
+/* ----- regras ----- */
+function regras() {
+  const M = 3, linhas = [1, 2, 3, 5, 8, 12, 22].map(g => { const p = MAT.comb(25 - M, g) / MAT.comb(25, g); return [g, fmt.pct(p * 100, p < 0.01 ? 3 : 1), fmt.mult(MAT.minesMult(M, g, RTP))]; });
+  return `<div class="estrutura-regras"><p>O tabuleiro tem 25 casas. Algumas escondem minas e as outras escondem gemas. Cada gema aberta sobe o multiplicador. Retire quando quiser; se abrir uma mina, a aposta se perde.</p>
+  <h3>Como o prêmio é calculado</h3><p>O multiplicador de cada passo é o retorno do jogo (${fmt.pctT(RTP * 100)}) dividido pela chance de chegar até ali. Por isso, em média, o jogo devolve ${fmt.pctT(RTP * 100)} do que é apostado, qualquer que seja a sua estratégia.</p>
+  ${P.tabelaRegras(['Gemas abertas (3 minas)', 'Chance de chegar', 'Multiplicador'], linhas)}
+  <h3>Sorteio</h3><p>As minas são sorteadas com o gerador seguro do navegador quando a rodada começa e nunca mudam depois. O sorteio não olha o seu saldo nem as suas rodadas anteriores.</p>
+  <h3>Desafio do Dia</h3><p>Todo dia há um tabuleiro novo com 3 minas, igual para todos os jogadores. Você joga com uma ficha grátis, sem gastar moedas.</p></div>`;
+}
+P.jogoTopo(app, 'mines', { regras: regras() });
+
+/* ----- lógica ----- */
+function novaRodadaDesafio() {
+  const d = Prem.desafio(), t = Prem.desafioTabuleiro();
+  rodada = { desafio: true, id: null, ap: FICHA, minas: 3, tab: new Set(t.minas), abertas: d.abertas.slice(), fim: false };
+  minas = 3;
+}
+function comecar() {
+  if (travado()) return false;
+  const ap = aposta.valor();
+  const tab = SORT.mines(minas).map((m, i) => (m ? i : -1)).filter(i => i >= 0);
+  const id = Eco.apostar('mines', ap, { minas, tab, abertas: [] });
+  if (!id) return false;
+  rodada = { id, ap, minas, tab: new Set(tab), abertas: [], fim: false };
+  limpar(); status.textContent = 'Escolha uma casa.'; Som.tocar('clique');
+  atualizar(); return true;
+}
+function limpar() { casas.forEach((c, i) => { c.className = 'casa'; c.style.transitionDelay = ''; c.querySelector('.casa-verso').innerHTML = ''; c.setAttribute('aria-label', `Casa ${i + 1}, fechada`); }); }
+function marcar(i, tipo) {
+  const c = casas[i]; c.querySelector('.casa-verso').innerHTML = tipo === 'gema' ? GEMA : BOMBA;
+  c.classList.add('aberta'); if (tipo === 'mina') c.classList.add('mina');
+  c.setAttribute('aria-label', `Casa ${i + 1}: ${tipo}`);
+}
+function abrir(i) {
+  if (!rodada || rodada.fim || rodada.abertas.includes(i)) return;
+  if (rodada.tab.has(i)) { marcar(i, 'mina'); UI.tensao(0); Som.tocar('explosao'); Som.vibrar([90, 40, 140]); palco.classList.add('treme'); setTimeout(() => palco.classList.remove('treme'), 480); if (!autoAtivo) { UI.tremer(palco, 3); UI.clarao('#FF6A4D', 380); } terminar(0, true); return; }
+  marcar(i, 'gema'); rodada.abertas.push(i); Som.tocar('gema', rodada.abertas.length); Som.vibrar(14);
+  if (rodada.desafio) { S.desafio.abertas = rodada.abertas.slice(); P.salvar(); } else Eco.info(rodada.id, { abertas: rodada.abertas.slice() });
+  if (rodada.abertas.length === 25 - rodada.minas) { retirar(); return; }
+  /* o risco da próxima casa é uma conta real: minas restantes ÷ casas fechadas */
+  const risco = rodada.minas / (25 - rodada.abertas.length);
+  UI.tensao(risco >= 0.5 ? 3 : risco >= 0.3 ? 2 : risco >= 0.15 ? 1 : 0); if (!autoAtivo) UI.flutuar(casas[i], fmt.mult(mult(rodada.abertas.length)), 'ganha');
+  status.textContent = `Gema! A próxima paga ${fmt.mult(mult(rodada.abertas.length + 1))}. Chance de mina nela: ${fmt.pct(risco * 100, risco < 0.1 ? 1 : 0)}.`;
+  atualizar();
+}
+function aleatoria() {
+  if (!rodada || rodada.fim) return;
+  const livres = casas.map((_, i) => i).filter(i => !rodada.abertas.includes(i) && !casas[i].classList.contains('mina'));
+  abrir(P.sorteia(livres));
+}
+function cancelar() { if (!rodada || rodada.fim || rodada.abertas.length || rodada.desafio) return; Eco.cancelar(rodada.id); rodada = null; limpar(); status.textContent = 'Aposta devolvida.'; atualizar(); }
+function retirar() {
+  if (!rodada || rodada.fim || !rodada.abertas.length) return;
+  const g = rodada.abertas.length, m = mult(g);
+  terminar(pagar(rodada.ap, m), false, m);
+}
+function revelarResto() {
+  let n = 0;
+  casas.forEach((c, i) => {
+    if (c.classList.contains('aberta')) return;
+    const mina = rodada.tab.has(i);
+    c.querySelector('.casa-verso').innerHTML = mina ? BOMBA : GEMA; c.style.transitionDelay = (n++ * 22) + 'ms';
+    c.classList.add('sobra'); c.setAttribute('aria-label', `Casa ${i + 1}: ${mina ? 'mina' : 'gema'} (não aberta)`);
+  });
+}
+function terminar(pg, perdeu, m) {
+  UI.tensao(0); rodada.fim = true; rodada.perdeu = !!perdeu;
+  const g = rodada.abertas.length;
+  if (rodada.desafio) {
+    const premio = perdeu ? 0 : Math.min(TETO, Math.round(pg / 100));
+    Prem.concluirDesafio(g, perdeu ? 0 : m, premio);
+    revelarResto();
+    status.textContent = perdeu ? `Mina! Você abriu ${g} ${g === 1 ? 'gema' : 'gemas'} no desafio de hoje.` : `Você retirou ${fmt.num(premio)} moedas com ${g} gemas.`;
+    UI.carimbo(palco, perdeu ? 'Mina!' : '+' + fmt.num(premio), perdeu ? 'perda' : 'ganho', perdeu ? `${g} ${g === 1 ? 'gema' : 'gemas'}` : fmt.mult(m));
+    if (!perdeu) { Som.tocar('ganho'); UI.confete({ qtd: 60, moedas: true }); }
+    atualizar(); return;
+  }
+  Eco.decidir(rodada.id, pg, { gemas: g });
+  const res = Eco.encerrar(rodada.id);
+  revelarResto();
+  if (perdeu) { status.textContent = 'Mina! Você perdeu a aposta desta rodada.'; UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', 'Pisou numa mina'); }
+  else { status.textContent = `Você retirou ${fmt.moedas(pg)} moedas.`; UI.carimbo(palco, '+' + fmt.moedas(res.lucro), res.lucro > 0 ? 'ganho' : 'neutro', `${fmt.mult(m)} · ${g} ${g === 1 ? 'gema' : 'gemas'}`); }
+  UI.celebrar(res, palco);
+  atualizar();
+}
+function acaoPrincipal() {
+  if (modoAuto && !DESAFIO) { autoAtivo ? (autoAtivo = false, atualizar()) : iniciarAuto(); return; }
+  if (!rodada || rodada.fim) { comecar(); return; }
+  if (!rodada.abertas.length) cancelar(); else retirar();
+}
+async function iniciarAuto() {
+  autoAtivo = true; atualizar();
+  const alvo = Math.min(autoGemas, 25 - minas);
+  for (let r = 0; r < autoRodadas && autoAtivo; r++) {
+    if (!(rodada && !rodada.fim) && !comecar()) break;
+    status.textContent = `Automático: rodada ${r + 1} de ${autoRodadas}`;
+    while (autoAtivo && rodada && !rodada.fim && rodada.abertas.length < alvo) { await esperar(430); if (autoAtivo && rodada && !rodada.fim) aleatoria(); }
+    if (autoAtivo && rodada && !rodada.fim) { await esperar(350); retirar(); }
+    await esperar(1100);
+  }
+  autoAtivo = false; atualizar();
+}
+
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), g = r ? r.abertas.length : 0, M = r ? r.minas : minas;
+  gemasEl.textContent = `${g} de ${25 - M}`;
+  if (r && r.perdeu) { multEl.textContent = '0×'; retEl.textContent = '0'; } else { multEl.textContent = g ? fmt.mult(mult(g)) : '1×'; retEl.textContent = g ? fmt.moedas(pagar(r.ap, mult(g))) : '—'; }
+  multEl.parentNode.classList.toggle('ruim', !!(r && r.perdeu)); multEl.parentNode.classList.toggle('bom', !!(r && r.fim && !r.perdeu && g));
+  casas.forEach((c, i) => { c.disabled = !ativa || autoAtivo || r.abertas.includes(i); });
+  if (aposta) aposta.travar(ativa || autoAtivo);
+  $$('[data-n]', segMinas).forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.n) === M)); b.disabled = ativa || autoAtivo; });
+  $$('button', segModo).forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === 'true') === modoAuto)); b.disabled = autoAtivo || ativa; });
+  $$('button', segAutoGemas).forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.n) === autoGemas)); b.disabled = autoAtivo; });
+  $$('button', segAutoRod).forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.n) === autoRodadas)); b.disabled = autoAtivo; });
+  blocoAuto.hidden = !modoAuto || DESAFIO;
+  escada.replaceChildren(...Array.from({ length: Math.min(25 - M, 16) }, (_, k) => k + 1).map(n => h('span', { class: n === g ? 'atual' : (n < g ? 'passou' : '') }, `${n}: ${fmt.mult(mult(n))}`)));
+  const at = escada.querySelector('.atual'); if (at) escada.scrollLeft = at.offsetLeft - escada.clientWidth / 2 + at.clientWidth / 2;
+  let rot, cls = 'verde', desab = false;
+  if (DESAFIO) {
+    if (Prem.desafio().feito || (r && r.fim)) { rot = 'Desafio concluído'; cls = 'papel'; desab = true; }
+    else if (g) { rot = `Retirar ${fmt.num(Math.min(TETO, Math.round(pagar(FICHA, mult(g)) / 100)))}`; cls = 'mostarda'; } else { rot = 'Abra uma casa para começar'; cls = 'papel'; desab = true; }
+  } else if (modoAuto) { rot = autoAtivo ? 'Parar o automático' : 'Iniciar automático'; cls = autoAtivo ? 'tomate' : 'verde'; }
+  else if (!ativa) { rot = `Apostar ${fmt.moedas(aposta.valor())}`; }
+  else if (!g) { rot = 'Cancelar e devolver a aposta'; cls = 'papel'; }
+  else { rot = `Retirar ${fmt.moedas(pagar(r.ap, mult(g)))}`; cls = 'mostarda'; }
+  btnPrincipal.textContent = rot; btnPrincipal.className = `btn btn--${cls} btn--grande btn--cheio`; btnPrincipal.disabled = desab;
+  btnAleatoria.hidden = !ativa || modoAuto && !DESAFIO; btnAleatoria.disabled = autoAtivo;
+}
+if (aposta) aposta.aoMudar(atualizar);
+
+/* ----- abertura da página ----- */
+if (DESAFIO) {
+  const d = Prem.desafio();
+  novaRodadaDesafio();
+  rodada.abertas.forEach(i => marcar(i, 'gema'));
+  if (d.feito) {
+    rodada.fim = true; rodada.abertas = d.abertas.slice(); rodada.abertas.forEach(i => marcar(i, 'gema')); revelarResto();
+    status.textContent = `Você já fez o desafio de hoje: ${d.gemas} ${d.gemas === 1 ? 'gema' : 'gemas'}${d.premio ? ' e ' + fmt.num(d.premio) + ' moedas' : ''}. Volte amanhã.`;
+  } else status.textContent = rodada.abertas.length ? 'Você tem um desafio em andamento. Continue de onde parou.' : 'Toque numa casa para começar. Se abrir uma mina, o desafio termina.';
+  atualizar();
+  const mostrar = () => {
+    const d2 = Prem.desafio(); if (!d2.feito) return;
+    painelDesafio.hidden = false; btnAleatoria.hidden = true;
+    painelDesafio.replaceChildren(h('b', null, d2.premio ? `+${fmt.num(d2.premio)} moedas` : 'Sem prêmio hoje'), h('p', null, `${d2.gemas} ${d2.gemas === 1 ? 'gema aberta' : 'gemas abertas'} no desafio de hoje.`),
+      h('button', { class: 'btn btn--verde btn--cheio', type: 'button', onclick: () => UI.compartilhar({ titulo: 'Desafio do Dia', texto: `Abri ${d2.gemas} ${d2.gemas === 1 ? 'gema' : 'gemas'} no Desafio do Dia do Parque Sorte Certa${d2.premio ? ' e levei ' + fmt.num(d2.premio) + ' moedas' : ''}. Consegue mais que eu?` }) }, 'Compartilhar o resultado'),
+      h('a', { class: 'btn btn--papel btn--cheio', href: 'index.html' }, 'Voltar ao parque'));
+  };
+  P.on('desafio', mostrar); mostrar();
+} else {
+  let pend = Eco.pendente('mines');
+  if (pend && pend.est === 'decidida') { Eco.encerrar(pend.id); pend = null; }
+  if (pend) {
+    rodada = { id: pend.id, ap: pend.ap, minas: pend.info.minas, tab: new Set(pend.info.tab), abertas: (pend.info.abertas || []).slice(), fim: false };
+    minas = rodada.minas; aposta.definir(pend.ap); rodada.abertas.forEach(i => marcar(i, 'gema'));
+    status.textContent = 'Sua rodada continua de onde parou. Escolha uma casa ou retire.';
+  } else status.textContent = 'Escolha a aposta e a quantidade de minas.';
+  atualizar();
+}
+
+})();
+</script>
+</body>
+</html>

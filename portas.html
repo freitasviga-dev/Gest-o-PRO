@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="quermesse">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Três Portas · Parque Sorte Certa</title>
+<meta name="description" content="Escolha uma porta, veja o apresentador abrir outra e decida se troca.">
+<meta property="og:title" content="Parque Sorte Certa">
+<meta property="og:description" content="Jogos grátis com moedas de brincadeira. Cada barraca mostra o retorno que paga.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#3FB8E8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sorte Certa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-apple.png">
+<link rel="preload" href="fonte-bitter-900.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="parque.css">
+</head>
+<body>
+<main id="app"><noscript>Este parque precisa de JavaScript ligado no navegador para funcionar.</noscript></main>
+<script src="ajustes.js"></script>
+<script src="parque.js"></script>
+<script>
+(function () {
+'use strict';
+const P = window.Parque, { h, MAT, SORT, Eco, UI, Som, fmt, pagar, rtpDe, esperar, numeroEl, multC } = P;
+if (!P.iniciar({ jogo: 'portas' })) return;
+const RTP = rtpDe('portas'), PREMIO = MAT.portasMult(RTP);
+let rodada = null, ocupado = false, est = { t: [0, 0], f: [0, 0] };
+try { const x = JSON.parse(window.localStorage.getItem('psc_portas') || 'null'); if (x && x.t && x.f) est = x; } catch (e) { /* sem armazenamento */ }
+const guardar = () => { try { window.localStorage.setItem('psc_portas', JSON.stringify(est)); } catch (e) { /* tudo bem */ } };
+
+const fala = h('p', { class: 'portas-fala', 'aria-live': 'polite' });
+const host = h('div', { class: 'portas-host', 'aria-hidden': 'true' }, h('span', null, '🤖'), h('i', null, '🎩'));
+const portas = [0, 1, 2].map(i => h('button', { type: 'button', class: 'porta', 'data-i': i, 'aria-label': 'Porta ' + (i + 1), onclick: () => escolher(i) },
+  h('span', { class: 'porta-fundo' }, h('b', null)), h('span', { class: 'porta-folha' }, h('i', null, String(i + 1)), h('u', null))));
+const cena = h('div', { class: 'portas-cena' }, ...portas);
+const decisao = h('div', { class: 'portas-decisao', hidden: true });
+const placarEl = h('p', { class: 'portas-placar' });
+const status = h('p', { class: 'status', 'aria-live': 'polite' }, 'Aposte e escolha uma porta.');
+const premioEl = h('b'), trocaEl = h('b'), ficaEl = h('b');
+let f1 = null, f2 = null;
+const btn = h('button', { class: 'btn btn--verde btn--grande btn--cheio', type: 'button', onclick: () => f1 && f1() });
+const btn2 = h('button', { class: 'btn btn--papel btn--grande btn--cheio', type: 'button', hidden: true, onclick: () => f2 && f2() });
+const { palco, aposta } = P.montarJogo('portas', {
+  palco: [h('div', { class: 'numeros' }, numeroEl('Prêmio', premioEl), numeroEl('Trocando', trocaEl), numeroEl('Ficando', ficaEl)), h('div', { class: 'portas-banca' }, host, fala), cena, decisao, placarEl, status],
+  opcoes: [h('p', { class: 'dica' }, 'Uma porta esconde o prêmio e as outras duas escondem bodes. Depois da sua escolha, o apresentador abre uma porta com bode e deixa você trocar.')], botoes: [btn, btn2], regras: regras()
+});
+btn.parentNode.classList.add('acoes-flex'); f1 = comecar;
+premioEl.textContent = multC(PREMIO); trocaEl.textContent = fmt.pct(200 / 3, 1); ficaEl.textContent = fmt.pct(100 / 3, 1);
+
+function regras() {
+  return `<div class="estrutura-regras"><p>São 3 portas: uma esconde o prêmio de ${multC(PREMIO)} da aposta e duas escondem bodes. Você escolhe uma porta. O apresentador, que sabe onde está o prêmio, abre uma das outras duas, sempre uma com bode. Aí você decide: ficar com a sua porta ou trocar pela que sobrou. Acertar paga ${multC(PREMIO)}; errar perde a aposta.</p>
+  <h3>A conta</h3><p>Ao escolher, a sua porta tem 1 chance em 3 de ter o prêmio. Isso não muda quando o apresentador abre uma porta com bode: a chance de 2 em 3 que estava nas outras duas portas passa toda para a que sobrou. Por isso <b>trocar acerta 2 vezes em 3</b> (66,7%) e <b>ficar acerta 1 vez em 3</b> (33,3%).</p>
+  <p>Trocando sempre, o retorno médio é ${fmt.pctT(RTP * 100)}. Ficando sempre, é ${fmt.pctT(RTP * 50)}. O prêmio e as portas são sorteados com o gerador seguro do navegador antes da sua escolha, e o apresentador só abre portas com bode.</p></div>`;
+}
+const placar = () => { const [tn, tw] = est.t, [fn, fw] = est.f; placarEl.textContent = (tn + fn) ? `Suas partidas: trocou ${tw} de ${tn}${tn ? ' (' + fmt.pct(tw / tn * 100, 0) + ')' : ''} · ficou ${fw} de ${fn}${fn ? ' (' + fmt.pct(fw / fn * 100, 0) + ')' : ''}.` : 'Suas partidas aparecem aqui: veja se trocar mesmo vale mais.'; };
+const falar = t => { fala.textContent = t; };
+const conteudo = (el, premio) => { el.querySelector('.porta-fundo b').textContent = premio ? multC(PREMIO) : '🐐'; el.classList.toggle('premio', premio); el.classList.toggle('bode', !premio); };
+const abrir = i => { portas[i].classList.add('aberta'); Som.nota(180, 0.35, { tipo: 'sawtooth', fim: 120, vol: 0.05 }); Som.vibrar(10); };
+
+function comecar() {
+  if (rodada && !rodada.fim) return;
+  const ap = aposta.valor(), s = SORT.portas(), id = Eco.apostar('portas', ap, { premio: s.premio, moeda: s.moeda, fase: 'escolhe' });
+  if (!id) return;
+  rodada = { id, ap, premio: s.premio, moeda: s.moeda, escolha: -1, host: -1, fim: false, fase: 'escolhe' };
+  portas.forEach(p => { p.className = 'porta'; p.disabled = false; p.querySelector('.porta-fundo b').textContent = ''; });
+  decisao.hidden = true; Som.tocar('clique'); falar('Escolha uma porta. Qual será?'); status.textContent = 'Toque numa porta.'; atualizar();
+}
+async function escolher(i) {
+  const r = rodada; if (!r || r.fim || r.fase !== 'escolhe' || ocupado) return;
+  ocupado = true; r.escolha = i; r.host = MAT.portasHost(r.premio, i, r.moeda); r.fase = 'abre'; Eco.info(r.id, { escolha: i, host: r.host, fase: 'abre' });
+  portas[i].classList.add('minha'); Som.tocar('pop'); UI.tensao(1); falar('Boa escolha… Agora vou abrir uma das outras portas.'); status.textContent = 'O apresentador vai abrir uma porta com bode…'; atualizar();
+  await esperar(P.reduzMovimento() ? 100 : 1000);
+  conteudo(portas[r.host], false); abrir(r.host); portas[r.host].disabled = true; Som.tocar('queda');
+  await esperar(P.reduzMovimento() ? 100 : 650);
+  r.fase = 'decide'; Eco.info(r.id, { fase: 'decide' }); UI.tensao(2); ocupado = false; mostrarDecisao();
+}
+function mostrarDecisao() {
+  const r = rodada, outra = [0, 1, 2].find(d => d !== r.escolha && d !== r.host);
+  falar(`Havia um bode atrás da porta ${r.host + 1}. Quer trocar a ${r.escolha + 1} pela ${outra + 1}?`); status.textContent = 'Trocar acerta 2 em 3. Ficar acerta 1 em 3.';
+  decisao.replaceChildren(h('p', { class: 'portas-chances' }, h('b', null, 'Trocar'), ' acerta 2 vezes em 3. ', h('b', null, 'Ficar'), ' acerta 1 vez em 3.'));
+  decisao.hidden = false; portas.forEach(p => { p.disabled = true; }); atualizar();
+}
+async function fim(troca) {
+  const r = rodada; if (!r || r.fim || r.fase !== 'decide' || ocupado) return; ocupado = true; r.fim = true; r.fase = 'fim'; decisao.hidden = true;
+  const outra = [0, 1, 2].find(d => d !== r.escolha && d !== r.host), final = troca ? outra : r.escolha, ganhou = final === r.premio, pg = ganhou ? pagar(r.ap, PREMIO) : 0;
+  Eco.decidir(r.id, pg, { premio: r.premio, escolha: r.escolha, host: r.host, troca, final }); /* gravado antes de abrir */
+  const k = troca ? 't' : 'f'; est[k][0]++; if (ganhou) est[k][1]++; guardar(); placar();
+  portas.forEach((p, i) => p.classList.toggle('minha', i === final)); UI.tensao(3); falar(troca ? 'Trocou! Vamos ver…' : 'Ficou! Vamos ver…'); Som.tambor(1.1, true);
+  await esperar(P.reduzMovimento() ? 100 : 1200); UI.tensao(0);
+  conteudo(portas[final], final === r.premio); abrir(final); const res = Eco.encerrar(r.id);
+  if (ganhou) { Som.tocar('grande'); UI.celebrar(res, palco); falar('O PRÊMIO! Você acertou!'); }
+  else { Som.tocar('bomba'); Som.vibrar([90, 40, 140]); UI.tremer(palco, 2); UI.clarao('#FF6A4D', 340); falar('Méééé… era um bode.'); UI.carimbo(palco, '−' + fmt.moedas(res.ap), 'perda', 'Bode'); }
+  await esperar(P.reduzMovimento() ? 100 : 700);
+  [0, 1, 2].forEach(d => { if (!portas[d].classList.contains('aberta')) { conteudo(portas[d], d === r.premio); abrir(d); portas[d].classList.add('apagada'); } });
+  status.textContent = ganhou ? `Você ${troca ? 'trocou e' : 'ficou e'} ganhou ${fmt.moedas(res.lucro)} moedas.` : `O prêmio estava na porta ${r.premio + 1}. ${troca ? 'Desta vez trocar não deu certo: acontece 1 vez em 3.' : 'Trocar teria dado certo.'}`;
+  ocupado = false; atualizar();
+}
+function atualizar() {
+  const r = rodada, ativa = !!(r && !r.fim), decide = ativa && r.fase === 'decide' && !ocupado;
+  aposta.travar(ativa);
+  if (decide) {
+    const outra = [0, 1, 2].find(d => d !== r.escolha && d !== r.host);
+    btn.textContent = 'Trocar pela ' + (outra + 1); btn.className = 'btn btn--roxo btn--grande btn--cheio'; btn.disabled = false; f1 = () => fim(true);
+    btn2.hidden = false; btn2.textContent = 'Ficar com a ' + (r.escolha + 1); btn2.disabled = false; f2 = () => fim(false);
+  } else {
+    btn2.hidden = true; f2 = null; f1 = ativa ? null : comecar;
+    btn.textContent = ativa ? (r.fase === 'escolhe' ? 'Escolha uma porta' : r.fase === 'abre' ? 'Aguarde o apresentador' : 'Aguarde…') : `Jogar com ${fmt.moedas(aposta.valor())}`;
+    btn.className = 'btn btn--' + (ativa ? 'papel' : 'verde') + ' btn--grande btn--cheio'; btn.disabled = ativa;
+  }
+  portas.forEach(p => { if (ativa && r.fase === 'escolhe') p.disabled = false; });
+}
+aposta.aoMudar(atualizar); placar();
+const aberta = P.retomar('portas')[0];
+if (aberta && aberta.info && aberta.info.fase) {
+  const i = aberta.info; rodada = { id: aberta.id, ap: aberta.ap, premio: i.premio, moeda: i.moeda, escolha: i.escolha != null ? i.escolha : -1, host: i.host != null ? i.host : -1, fim: false, fase: i.fase }; aposta.definir(aberta.ap);
+  if (rodada.escolha >= 0) portas[rodada.escolha].classList.add('minha');
+  if (rodada.host >= 0) { conteudo(portas[rodada.host], false); portas[rodada.host].classList.add('aberta'); }
+  if (rodada.fase === 'abre' && rodada.host >= 0) { rodada.fase = 'decide'; }
+  if (rodada.fase === 'decide') mostrarDecisao(); else status.textContent = 'Sua rodada continua de onde parou.';
+  falar('Sua rodada continua de onde parou.'); atualizar();
+} else { falar('Escolha uma porta e veja se tem sorte.'); atualizar(); }
+
+})();
+</script>
+</body>
+</html>
