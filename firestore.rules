@@ -1,0 +1,22 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cada usuário só pode ler/escrever o PRÓPRIO documento em /users/{uid}
+    // e tudo o que estiver dentro dele (dívidas, gastos, empresas, cartões,
+    // mensagens da IA, etc.) — não importa quantos níveis de subcoleção.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // Qualquer outra coisa é bloqueada por padrão.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

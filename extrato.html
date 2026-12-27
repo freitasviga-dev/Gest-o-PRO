@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Extrato — Gestão PRO</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <meta name="theme-color" content="#0b0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="app" data-page="extrato">
+  <div id="splash" class="splash"><div class="splash-coin"></div><p class="splash-msg">Está demorando mais que o normal… confira sua internet e recarregue a página.</p></div>
+
+  <main class="content" id="content">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow">Tudo que entrou e saiu</span>
+        <h1 class="serif">Extrato</h1>
+        <p class="sub">Todos os seus lançamentos do mês, com busca, filtros e exportação.</p>
+      </div>
+      <div class="page-actions" id="head-actions"></div>
+    </header>
+    <div id="view"><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px;margin-bottom:12px"></div><div class="skel" style="height:64px"></div></div>
+  </main>
+
+  <noscript><p style="padding:24px;text-align:center">O Gestão PRO precisa do JavaScript ligado no navegador.</p></noscript>
+  <script type="module" src="extrato.js"></script>
+</body>
+</html>

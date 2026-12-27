@@ -1,0 +1,9 @@
+{
+  "name": "gestao-pro",
+  "private": true,
+  "type": "module",
+  "description": "Gestão PRO — site estático (nada precisa ser instalado para o site funcionar). Este arquivo só existe para o lembrete diário opcional (GitHub Actions) conseguir reutilizar as mesmas contas do app.",
+  "scripts": {
+    "lembrete": "node scripts/send-reminders.mjs"
+  }
+}
